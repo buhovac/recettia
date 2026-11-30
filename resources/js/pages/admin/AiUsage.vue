@@ -60,6 +60,16 @@ const periods: { value: AiUsagePeriod; label: string }[] = [
     { value: 'all', label: 'Tout' },
 ];
 
+const formatQuota = (quota: AiUsageUser['quota']): string => {
+    if (quota === null) {
+        return '—';
+    }
+
+    return quota.limit === null
+        ? `${formatInteger(quota.used)} / illimité`
+        : `${formatInteger(quota.used)} / ${formatInteger(quota.limit)}`;
+};
+
 const kpis = computed(() => [
     { label: 'Coût total', value: formatUsd(props.totals.cost_usd) },
     { label: 'Appels', value: formatInteger(props.totals.calls) },
@@ -139,8 +149,9 @@ const kpis = computed(() => [
 
         <BudgetCard :budget="budget" />
 
-        <template v-if="totals.calls > 0">
-            <Card>
+        <!-- Blocked attempts are listed even when no call was made. -->
+        <template v-if="recent.length > 0">
+            <Card v-if="totals.calls > 0">
                 <CardHeader>
                     <CardTitle>Coût par jour</CardTitle>
                     <CardDescription v-if="period === 'all'">
@@ -157,6 +168,11 @@ const kpis = computed(() => [
                 <Card class="min-w-0">
                     <CardHeader>
                         <CardTitle>Résultats des appels</CardTitle>
+                        <CardDescription>
+                            Les tentatives bloquées (quota atteint ou budget
+                            épuisé) n'apparaissent qu'ici et dans les derniers
+                            appels. Elles ne comptent pas dans les totaux.
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <ul class="divide-y text-sm">
@@ -175,9 +191,13 @@ const kpis = computed(() => [
                     </CardContent>
                 </Card>
 
-                <Card class="min-w-0">
+                <Card v-if="totals.calls > 0" class="min-w-0">
                     <CardHeader>
                         <CardTitle>Utilisateurs les plus coûteux</CardTitle>
+                        <CardDescription>
+                            Le quota est celui du mois en cours (UTC), quelle
+                            que soit la période choisie.
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <div
@@ -197,6 +217,12 @@ const kpis = computed(() => [
                                             class="py-2 pr-4 text-right"
                                         >
                                             Appels
+                                        </th>
+                                        <th
+                                            scope="col"
+                                            class="py-2 pr-4 text-right"
+                                        >
+                                            Quota
                                         </th>
                                         <th scope="col" class="py-2 text-right">
                                             Coût
@@ -223,6 +249,11 @@ const kpis = computed(() => [
                                             {{ formatInteger(user.calls) }}
                                         </td>
                                         <td
+                                            class="py-2 pr-4 text-right whitespace-nowrap tabular-nums"
+                                        >
+                                            {{ formatQuota(user.quota) }}
+                                        </td>
+                                        <td
                                             class="py-2 text-right whitespace-nowrap tabular-nums"
                                         >
                                             {{ formatUsd(user.cost_usd) }}
@@ -235,7 +266,7 @@ const kpis = computed(() => [
                 </Card>
             </div>
 
-            <Card class="min-w-0">
+            <Card v-if="totals.calls > 0" class="min-w-0">
                 <CardHeader>
                     <CardTitle>Modèles</CardTitle>
                 </CardHeader>

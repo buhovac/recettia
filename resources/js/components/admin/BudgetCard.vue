@@ -15,6 +15,8 @@ const props = defineProps<{
     budget: AiUsageBudget;
 }>();
 
+const hasCap = computed(() => Number(props.budget.cap_usd) > 0);
+
 const ratio = computed(() => {
     const cap = Number(props.budget.cap_usd);
 
@@ -22,9 +24,17 @@ const ratio = computed(() => {
 });
 
 const status = computed(() => {
+    if (!hasCap.value) {
+        return {
+            text: 'Aucun plafond configuré : le budget ne bloque aucun appel',
+            icon: TriangleAlert,
+            bar: 'bg-amber-500',
+        };
+    }
+
     if (ratio.value >= 1) {
         return {
-            text: 'Budget atteint ou dépassé',
+            text: 'Budget atteint ou dépassé : les appels au modèle sont bloqués',
             icon: CircleAlert,
             bar: 'bg-destructive',
         };
@@ -45,9 +55,10 @@ const status = computed(() => {
     };
 });
 
-const summary = computed(
-    () =>
-        `${formatUsd(props.budget.spent_usd)} dépensés sur ${formatUsd(props.budget.cap_usd)} (${formatPercent(ratio.value)})`,
+const summary = computed(() =>
+    hasCap.value
+        ? `${formatUsd(props.budget.spent_usd)} dépensés sur ${formatUsd(props.budget.cap_usd)} (${formatPercent(ratio.value)})`
+        : `${formatUsd(props.budget.spent_usd)} dépensés`,
 );
 </script>
 
@@ -62,12 +73,13 @@ const summary = computed(
         <CardContent class="flex flex-col gap-3 text-sm">
             <div class="flex flex-wrap justify-between gap-x-4 gap-y-1">
                 <span>{{ summary }}</span>
-                <span class="font-medium"
+                <span v-if="hasCap" class="font-medium"
                     >Reste au maximum
                     {{ formatUsd(budget.remaining_usd) }}</span
                 >
             </div>
             <div
+                v-if="hasCap"
                 role="progressbar"
                 aria-label="Budget dépensé"
                 aria-valuemin="0"
@@ -93,8 +105,11 @@ const summary = computed(
             <p class="text-xs text-muted-foreground">
                 La clé est partagée entre les postes et la production, mais
                 cette page ne compte que les appels de cette base de données. Le
-                solde réel peut donc être plus bas. Ce budget est indicatif : il
-                ne bloque aucun appel.
+                solde réel peut donc être plus bas.
+                <template v-if="hasCap">
+                    Dès que le budget est atteint, tout nouvel appel est bloqué,
+                    même pour les administrateurs.
+                </template>
             </p>
         </CardContent>
     </Card>

@@ -10,7 +10,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
 
     Route::get('recipes/analyze', [RecipeAnalysisController::class, 'create'])->name('recipes.analyze');
-    // Each call costs money: at most 10 analyses per minute per user (quotas come with O4).
+    // Each call costs money: at most 10 analyses per minute per user, on top of the monthly quota.
     Route::post('recipes/analyze', [RecipeAnalysisController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('recipes.analyze.store');

@@ -2,18 +2,19 @@
 
 ## Où j'en suis
 
-MB-001 : le tableau de bord des coûts IA (O4) est codé et vérifié en local, sur la branche `feature/admin-ai-cost-dashboard`.
-Rien n'est encore commité. Il manque la relecture, la PR et la création du premier admin en production.
-Les quotas par utilisateur (O4) restent à faire.
+MB-003 : le quota mensuel et le garde-fou de budget (O4) sont codés et testés en local, sur la branche `feature/ai-quota`, sans commit pour l'instant.
+Les PR #8 et #9 sont fusionnées, leurs derniers critères restent à vérifier. D-003 est proposée.
 
 ## Tickets ouverts
 
-| Ticket | Sujet                                      | Statut   |
-| ------ | ------------------------------------------ | -------- |
-| MB-001 | Tableau de bord des coûts IA et rôle admin | en cours |
+| Ticket | Sujet                                      | Statut                     |
+| ------ | ------------------------------------------ | -------------------------- |
+| MB-001 | Tableau de bord des coûts IA et rôle admin | en cours (PR #8 fusionnée) |
+| MB-002 | Page d'accueil publique                    | en cours (PR #9 fusionnée) |
+| MB-003 | Quota mensuel et garde-fou de budget IA    | en cours                   |
 
 ## Prochaine action
 
-1. Relire `git diff` et les nouveaux fichiers, commiter et ouvrir la PR.
-2. Signaler au groupe dans la PR que le schéma du README passe de `role` à `is_admin`. La case « Roles » d'O3 reste ouverte.
-3. Après le déploiement, sur le serveur : `php artisan user:make-admin <email>`, puis ouvrir `/admin/ai-usage`.
+1. Relire `git diff` et les nouveaux fichiers de MB-003, commiter et ouvrir la PR.
+2. Après le déploiement, choisir `AI_BUDGET_USD` et `AI_QUOTA_MONTHLY` en production (voir les limites dans D-003).
+3. Vérifier que l'admin voit `/admin/ai-usage` en production (MB-001) et confirmer les droits de la photo (MB-002).

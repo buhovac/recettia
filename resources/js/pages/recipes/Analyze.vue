@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
+import { TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import RecipeAnalysisController from '@/actions/App/Http/Controllers/RecipeAnalysisController';
 import AlertError from '@/components/AlertError.vue';
@@ -36,9 +37,23 @@ type Analysis = {
     } | null;
 };
 
+type Quota = {
+    unlimited: boolean;
+    limit: number | null;
+    used: number;
+    remaining: number | null;
+    /** ISO date, first day of next month at 00:00 UTC. */
+    resets_at: string;
+    /** Same date in French, formatted in UTC by the server. */
+    resets_on: string;
+};
+
+const LOW_QUOTA = 2;
+
 const props = defineProps<{
     analysis: Analysis | null;
     maxLength: number;
+    quota: Quota;
 }>();
 
 defineOptions({
@@ -62,6 +77,20 @@ const submit = () => {
         preserveState: true,
     });
 };
+
+const quotaExhausted = computed(() => props.quota.remaining === 0);
+
+const quotaLow = computed(
+    () => props.quota.remaining !== null && props.quota.remaining <= LOW_QUOTA,
+);
+
+const remainingText = computed(() => {
+    const remaining = props.quota.remaining ?? 0;
+
+    return remaining === 1
+        ? '1 analyse restante ce mois-ci'
+        : `${remaining} analyses restantes ce mois-ci`;
+});
 
 const recipe = computed(() => props.analysis?.recipe ?? null);
 
@@ -106,10 +135,48 @@ const formatQuantity = (quantity: number): string =>
                     >{{ form.recipe_text.length }} / {{ maxLength }}</span
                 >
             </div>
+            <p
+                id="quota-status"
+                role="status"
+                class="flex items-start gap-2 text-sm"
+                :class="
+                    quotaLow
+                        ? 'font-medium text-foreground'
+                        : 'text-muted-foreground'
+                "
+            >
+                <TriangleAlert
+                    v-if="quotaLow"
+                    class="mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                />
+                <span v-if="quota.unlimited"
+                    >Quota illimité (administrateur)</span
+                >
+                <span v-else-if="quotaExhausted">
+                    Vous avez atteint votre quota mensuel d'analyses : le bouton
+                    « Analyser » est désactivé. Votre quota se renouvelle le
+                    <time :datetime="quota.resets_at">{{
+                        quota.resets_on
+                    }}</time
+                    >.
+                </span>
+                <span v-else>
+                    <template v-if="quotaLow">Attention : </template
+                    >{{ remainingText
+                    }}<span class="sr-only"> sur {{ quota.limit }}</span
+                    >. Votre quota se renouvelle le
+                    <time :datetime="quota.resets_at">{{
+                        quota.resets_on
+                    }}</time
+                    >.
+                </span>
+            </p>
             <Button
                 type="submit"
                 class="w-full sm:w-auto sm:self-start"
-                :disabled="form.processing"
+                :disabled="form.processing || quotaExhausted"
+                aria-describedby="quota-status"
             >
                 <Spinner v-if="form.processing" />
                 {{ form.processing ? 'Analyse en cours…' : 'Analyser' }}

@@ -158,8 +158,8 @@ test('calls without a user are grouped as one deleted user', function () {
     $report = aiReport();
 
     expect($report['top_users'])->toBe([
-        ['name' => 'Alex', 'email' => 'alex@example.test', 'calls' => 1, 'cost_usd' => '0.00300000'],
-        ['name' => 'Utilisateur supprimé', 'email' => null, 'calls' => 2, 'cost_usd' => '0.00200000'],
+        ['name' => 'Alex', 'email' => 'alex@example.test', 'calls' => 1, 'cost_usd' => '0.00300000', 'quota' => ['used' => 1, 'limit' => config('services.openrouter.quota_monthly')]],
+        ['name' => 'Utilisateur supprimé', 'email' => null, 'calls' => 2, 'cost_usd' => '0.00200000', 'quota' => null],
     ])->and($report['recent'][0]['user'])->toBe('Utilisateur supprimé');
 });
 

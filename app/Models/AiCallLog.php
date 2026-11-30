@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\AiCallOutcome;
 use Database\Factories\AiCallLogFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -37,6 +38,19 @@ class AiCallLog extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Calls that count toward the user's quota.
+     *
+     * @param  Builder<AiCallLog>  $query
+     */
+    public function scopeConsumingQuota(Builder $query): void
+    {
+        $query->whereIn('outcome', array_filter(
+            AiCallOutcome::cases(),
+            fn (AiCallOutcome $outcome): bool => $outcome->consumesQuota(),
+        ));
     }
 
     /**

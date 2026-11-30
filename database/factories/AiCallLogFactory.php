@@ -22,7 +22,11 @@ class AiCallLogFactory extends Factory
     {
         $outcome = fake()->boolean(80)
             ? AiCallOutcome::Success
-            : fake()->randomElement(AiCallOutcome::cases());
+            : fake()->randomElement(array_filter(
+                AiCallOutcome::cases(),
+                // A blocked attempt has no tokens, cost or duration.
+                fn (AiCallOutcome $outcome): bool => ! $outcome->isBlocked(),
+            ));
 
         return [
             'user_id' => User::factory(),

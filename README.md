@@ -10,7 +10,7 @@ It is **not** a chat wrapper. There is no conversation and no free-form answer s
 
 ## Status
 
-🚧 **Skeleton in place.** Course week S2 (10 Nov 2026), heading towards review 1 on 24 Nov 2026. The repository contains the official Laravel Vue starter kit (Laravel, Inertia, Vue 3, Fortify authentication, Pest) and a CI workflow ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). The first AI feature is wired: a logged-in user can paste a recipe on `/recipes/analyze` and get its ingredients, quantities and allergens from OpenRouter (through `laravel/ai`), validated server-side, with every call logged in `ai_call_logs` with its billed cost. Admins see these costs on `/admin/ai-usage`; per-user quotas (O4) are still open. There is no business entity yet (`Dish`, `Ingredient`…), so nothing is priced or saved. Every feature below is **Planned** unless stated otherwise.
+🚧 **Skeleton in place.** Course week S2 (10 Nov 2026), heading towards review 1 on 24 Nov 2026. The repository contains the official Laravel Vue starter kit (Laravel, Inertia, Vue 3, Fortify authentication, Pest) and a CI workflow ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). The first AI feature is wired: a logged-in user can paste a recipe on `/recipes/analyze` and get its ingredients, quantities and allergens from OpenRouter (through `laravel/ai`), validated server-side, with every call logged in `ai_call_logs` with its billed cost. Admins see these costs on `/admin/ai-usage`; per-user monthly quotas and a global budget guard are checked before each call (O4). There is no business entity yet (`Dish`, `Ingredient`…), so nothing is priced or saved. Every feature below is **Planned** unless stated otherwise.
 
 School project 2 of the *Projet d'intégration de développement* course (5IDEV, Ifosup Wavre, 2026-2027): [course page](https://cours.tsix.be/cours/projet-dintegration-de-developpement/projet-2).
 
@@ -136,7 +136,7 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 **O4 · Cost and quotas**
 - [x] `ai_call_logs`: date, user, model, tokens in/out, cost, duration, success/failure
 - [x] Admin dashboard: totals per day, outcome and model, 5 most expensive users (`/admin/ai-usage`)
-- [ ] Quota per user/group tied to the tier, checked before each call
+- [x] Quota per user, checked before each call (tiers come with O6). Each user gets `AI_QUOTA_MONTHLY` analyses per calendar month (UTC), unless `php artisan user:set-quota` sets another limit; admins are exempt. A global guard also blocks every call, admins included, once the recorded spend reaches `AI_BUDGET_USD`.
 
 **O5 · AI failure handling**
 - [ ] Fake AI provider with scenarios (ok, timeout, down, credit exhausted, invalid JSON)
@@ -428,7 +428,7 @@ First measurements with GPT-6 Luna (billed cost reported by OpenRouter): **about
 | Pro tier: AI cost at full quota | Pro quota × average cost | TBD — filled from observed costs |
 | Resulting margin | (price − AI cost at full quota) / price | TBD — filled from observed costs |
 
-The development and test budget is the course's OpenRouter key, capped at **$0.50** with no refill and shared by every developer machine and production. When it is used up, OpenRouter refuses calls and the app shows "AI service unavailable"; it cannot overspend. There is no per-user quota yet (O4), so one account could use up the whole budget: accepted risk until quotas land. Automated tests use the fake provider only. There is no payment integration; an admin changes a tier manually.
+The development and test budget is the course's OpenRouter key, capped at **$0.50** with no refill and shared by every developer machine and production. When it is used up, OpenRouter refuses calls and the app shows "AI service unavailable"; it cannot overspend. Monthly quotas limit each account, and the budget guard blocks calls at the configured cap; their limits are listed in [D-003](docs/decisions/D-003-quotas-et-budget-ia.md). The quota values will feed the Free and Pro tiers (O6), which are not built yet. Automated tests use the fake provider only. There is no payment integration; an admin changes a tier manually.
 
 ---
 
@@ -502,7 +502,8 @@ DB_PASSWORD=
 OPENROUTER_API_KEY=
 OPENROUTER_MODEL=           # empty means openai/gpt-6-luna
 AI_TIMEOUT_SECONDS=         # empty means 60
-AI_BUDGET_USD=              # shown on the cost dashboard, blocks nothing; empty means 0.50
+AI_BUDGET_USD=              # at this recorded spend, every AI call is blocked; empty means 0.50, 0 disables the guard
+AI_QUOTA_MONTHLY=           # analyses per user per month (UTC); empty means 10, 0 means none
 AI_PROVIDER=fake            # planned (O5), read by nothing yet: fake | openrouter
 AI_FAKE_SCENARIO=           # planned (O5): ok | timeout | down | credit | invalid_json | bad_schema
 ```

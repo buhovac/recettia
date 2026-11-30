@@ -38,8 +38,11 @@ return [
     'openrouter' => [
         // Seconds before a model call is abandoned. `?:` so an empty line still falls back.
         'timeout' => (int) (env('AI_TIMEOUT_SECONDS') ?: 60),
-        // Cap shown on the admin dashboard. Informational only: nothing enforces it.
-        'budget_usd' => (float) (env('AI_BUDGET_USD') ?: 0.50),
+        // Every model call is blocked once the recorded spend reaches this cap.
+        // An empty line means 0.50, only an explicit 0 disables the guard.
+        'budget_usd' => is_numeric(env('AI_BUDGET_USD')) ? (float) env('AI_BUDGET_USD') : 0.50,
+        // Analyses per user per month. An empty line means 10, 0 means none.
+        'quota_monthly' => is_numeric(env('AI_QUOTA_MONTHLY')) ? (int) env('AI_QUOTA_MONTHLY') : 10,
     ],
 
 ];

@@ -6,6 +6,8 @@ use App\Ai\Agents\RecipeAnalysisAgent;
 use App\Enums\AiCallOutcome;
 use App\Models\AiCallLog;
 use App\Models\User;
+use App\Services\AiUsage\AiQuota;
+use App\Services\AiUsage\AiSpend;
 use Illuminate\Support\Str;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
@@ -15,17 +17,30 @@ use Throwable;
 /**
  * Sends a recipe to the model, validates the answer and logs the call.
  *
- * Every call writes one ai_call_logs row, whatever the outcome. The recipe
- * text itself is never logged.
+ * Every call writes one ai_call_logs row, whatever the outcome, and so does an
+ * attempt blocked by the budget or the quota. The recipe text itself is never
+ * logged.
  */
 class RecipeAnalyzer
 {
     public const FEATURE = 'recipe_analysis';
 
-    public function __construct(private RecipeAnalysisValidator $validator) {}
+    public function __construct(
+        private RecipeAnalysisValidator $validator,
+        private AiSpend $spend,
+        private AiQuota $quota,
+    ) {}
 
     public function analyze(string $recipeText, ?User $user): RecipeAnalysisResult
     {
+        $blocked = $this->blockedOutcome($user);
+
+        if ($blocked !== null) {
+            $this->logBlocked($user, $blocked);
+
+            return RecipeAnalysisResult::failure($blocked);
+        }
+
         $startedAt = hrtime(true);
         $response = null;
 
@@ -50,6 +65,18 @@ class RecipeAnalyzer
         }
     }
 
+    /**
+     * Budget first: a user must not wait for a quota reset that would change nothing.
+     */
+    private function blockedOutcome(?User $user): ?AiCallOutcome
+    {
+        return match (true) {
+            $this->spend->budgetExhausted() => AiCallOutcome::BudgetExhausted,
+            $user !== null && $this->quota->exhaustedFor($user) => AiCallOutcome::QuotaExceeded,
+            default => null,
+        };
+    }
+
     private function outcomeFor(Throwable $exception): AiCallOutcome
     {
         return match (true) {
@@ -66,6 +93,22 @@ class RecipeAnalyzer
         $messages = $exception->getMessage().' '.$exception->getPrevious()?->getMessage();
 
         return Str::contains($messages, ['timed out', 'cURL error 28'], ignoreCase: true);
+    }
+
+    private function logBlocked(?User $user, AiCallOutcome $outcome): void
+    {
+        AiCallLog::create([
+            'user_id' => $user?->id,
+            'feature' => self::FEATURE,
+            'provider' => (string) config('ai.default'),
+            'model' => (string) config('ai.providers.openrouter.models.text.default'),
+            'tokens_in' => 0,
+            'tokens_out' => 0,
+            'cost_usd' => '0',
+            'duration_ms' => 0,
+            'outcome' => $outcome,
+            'error' => 'Blocked before the model call: '.$outcome->value,
+        ]);
     }
 
     private function log(

@@ -12,6 +12,7 @@ export type AiUsageTotals = {
 };
 
 export type AiUsageBudget = {
+    /** Zero means the budget guard is disabled. */
     cap_usd: string;
     spent_usd: string;
     remaining_usd: string;
@@ -44,6 +45,8 @@ export type AiUsageUser = {
     email: string | null;
     calls: number;
     cost_usd: string;
+    /** Current UTC month. Null for deleted users, null limit for admins. */
+    quota: { used: number; limit: number | null } | null;
 };
 
 export type AiUsageCall = {

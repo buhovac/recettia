@@ -13,9 +13,9 @@ use Illuminate\Support\Str;
 /**
  * Aggregates ai_call_logs for the admin cost dashboard.
  *
- * Costs are summed in PHP as whole units of 0.00000001 USD (the scale of the
- * cost_usd column), because SQLite would sum decimals as floats. They leave this
- * class as decimal strings. Calls without a reported cost add nothing to totals.
+ * Costs are summed by AiSpend and leave this class as decimal strings. Calls
+ * without a reported cost add nothing to totals. Attempts blocked before the
+ * call only appear by outcome and in the recent list: they would distort the rest.
  */
 class AiUsageReport
 {
@@ -23,13 +23,13 @@ class AiUsageReport
 
     public const MAX_DAYS = 90;
 
-    private const UNITS_PER_USD = 100_000_000;
-
     private const TOP_USERS = 5;
 
     private const RECENT_CALLS = 20;
 
     private const ERROR_LENGTH = 120;
+
+    public function __construct(private AiSpend $spend, private AiQuota $quota) {}
 
     /**
      * @return array<string, mixed>
@@ -44,13 +44,15 @@ class AiUsageReport
             ->get()
             ->toBase();
 
+        $calls = $logs->reject(fn (AiCallLog $log): bool => $log->outcome->isBlocked());
+
         return [
-            'totals' => $this->totals($logs),
+            'totals' => $this->totals($calls),
             'budget' => $this->budget(),
-            'daily' => $this->daily($logs, $from),
+            'daily' => $this->daily($calls, $from),
             'by_outcome' => $this->byOutcome($logs),
-            'by_model' => $this->byModel($logs),
-            'top_users' => $this->topUsers($logs),
+            'by_model' => $this->byModel($calls),
+            'top_users' => $this->topUsers($calls),
             'recent' => $this->recent($from),
         ];
     }
@@ -70,9 +72,9 @@ class AiUsageReport
             'calls' => $calls,
             'success_rate' => $calls === 0 ? 0.0 : $successes->count() / $calls,
             // Like SQL avg(): calls without a reported cost are left out.
-            'avg_cost_per_success_usd' => $this->toUsd($billedSuccesses->isEmpty()
+            'avg_cost_per_success_usd' => $this->spend->toUsd($billedSuccesses->isEmpty()
                 ? 0
-                : (int) round($this->units($billedSuccesses) / $billedSuccesses->count())),
+                : (int) round($this->spend->sum($billedSuccesses) / $billedSuccesses->count())),
             'avg_duration_ms' => (int) round((float) $logs->avg('duration_ms')),
             'tokens_in' => (int) $logs->sum('tokens_in'),
             'tokens_out' => (int) $logs->sum('tokens_out'),
@@ -80,19 +82,20 @@ class AiUsageReport
     }
 
     /**
-     * All-time spending, whatever the period: the key has no refill.
+     * All-time spending, whatever the period: the key has no refill. A cap of
+     * zero means the budget guard is disabled.
      *
      * @return array{cap_usd: string, spent_usd: string, remaining_usd: string}
      */
     private function budget(): array
     {
-        $cap = (int) round(config()->float('services.openrouter.budget_usd') * self::UNITS_PER_USD);
-        $spent = $this->units(AiCallLog::query()->select(['id', 'cost_usd'])->whereNotNull('cost_usd')->get()->toBase());
+        $cap = $this->spend->cap();
+        $spent = $this->spend->spent();
 
         return [
-            'cap_usd' => $this->toUsd($cap),
-            'spent_usd' => $this->toUsd($spent),
-            'remaining_usd' => $this->toUsd(max(0, $cap - $spent)),
+            'cap_usd' => $this->spend->toUsd($cap),
+            'spent_usd' => $this->spend->toUsd($spent),
+            'remaining_usd' => $this->spend->toUsd(max(0, $cap - $spent)),
         ];
     }
 
@@ -155,7 +158,7 @@ class AiUsageReport
     {
         return array_values($logs
             ->groupBy('model')
-            ->sortByDesc(fn (Collection $group): int => $this->units($group))
+            ->sortByDesc(fn (Collection $group): int => $this->spend->sum($group))
             ->map(fn (Collection $group, int|string $model): array => [
                 'model' => (string) $model,
                 'calls' => $group->count(),
@@ -168,17 +171,17 @@ class AiUsageReport
 
     /**
      * @param  Collection<int, AiCallLog>  $logs
-     * @return list<array{name: string, email: string|null, calls: int, cost_usd: string}>
+     * @return list<array{name: string, email: string|null, calls: int, cost_usd: string, quota: array{used: int, limit: int|null}|null}>
      */
     private function topUsers(Collection $logs): array
     {
         // Key 0 holds the calls whose user was deleted.
         $groups = $logs
             ->groupBy(fn (AiCallLog $log): int => $log->user_id ?? 0)
-            ->sortByDesc(fn (Collection $group): int => $this->units($group))
+            ->sortByDesc(fn (Collection $group): int => $this->spend->sum($group))
             ->take(self::TOP_USERS);
 
-        $users = User::query()->whereKey($groups->keys()->all())->get(['id', 'name', 'email'])->keyBy('id');
+        $users = User::query()->whereKey($groups->keys()->all())->get(['id', 'name', 'email', 'is_admin', 'ai_quota_monthly'])->keyBy('id');
 
         return array_values($groups
             ->map(function (Collection $group, int|string $userId) use ($users): array {
@@ -189,6 +192,11 @@ class AiUsageReport
                     'email' => $user?->email,
                     'calls' => $group->count(),
                     'cost_usd' => $this->cost($group),
+                    // Always the current month, whatever the period. A null limit means unlimited.
+                    'quota' => $user === null ? null : [
+                        'used' => $this->quota->usedBy($user),
+                        'limit' => $this->quota->limitFor($user),
+                    ],
                 ];
             })
             ->all());
@@ -237,25 +245,6 @@ class AiUsageReport
      */
     private function cost(Collection $logs): string
     {
-        return $this->toUsd($this->units($logs));
-    }
-
-    /**
-     * A decimal(12,8) has at most 12 digits: a float holds it exactly enough for
-     * round() to give the right integer, and the sum itself is integer-only.
-     *
-     * @param  Collection<int, AiCallLog>  $logs
-     */
-    private function units(Collection $logs): int
-    {
-        return $logs->reduce(
-            fn (int $sum, AiCallLog $log): int => $sum + (int) round((float) $log->cost_usd * self::UNITS_PER_USD),
-            0,
-        );
-    }
-
-    private function toUsd(int $units): string
-    {
-        return sprintf('%d.%08d', intdiv($units, self::UNITS_PER_USD), $units % self::UNITS_PER_USD);
+        return $this->spend->toUsd($this->spend->sum($logs));
     }
 }

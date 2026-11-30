@@ -25,6 +25,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
  * @property bool $is_admin
+ * @property int|null $ai_quota_monthly
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -69,6 +70,7 @@ class User extends Authenticatable implements PasskeyUser
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'is_admin' => 'boolean',
+            'ai_quota_monthly' => 'integer',
         ];
     }
 }

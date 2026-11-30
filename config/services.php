@@ -38,6 +38,8 @@ return [
     'openrouter' => [
         // Seconds before a model call is abandoned. `?:` so an empty line still falls back.
         'timeout' => (int) (env('AI_TIMEOUT_SECONDS') ?: 60),
+        // Cap shown on the admin dashboard. Informational only: nothing enforces it.
+        'budget_usd' => (float) (env('AI_BUDGET_USD') ?: 0.50),
     ],
 
 ];

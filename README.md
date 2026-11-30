@@ -10,7 +10,7 @@ It is **not** a chat wrapper. There is no conversation and no free-form answer s
 
 ## Status
 
-🚧 **Skeleton in place.** Course week S2 (10 Nov 2026), heading towards review 1 on 24 Nov 2026. The repository contains the official Laravel Vue starter kit (Laravel, Inertia, Vue 3, Fortify authentication, Pest) and a CI workflow ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). The first AI feature is wired: a logged-in user can paste a recipe on `/recipes/analyze` and get its ingredients, quantities and allergens from OpenRouter (through `laravel/ai`), validated server-side, with every call logged in `ai_call_logs` with its billed cost. There is no business entity yet (`Dish`, `Ingredient`…), so nothing is priced or saved. Every feature below is **Planned** unless stated otherwise.
+🚧 **Skeleton in place.** Course week S2 (10 Nov 2026), heading towards review 1 on 24 Nov 2026. The repository contains the official Laravel Vue starter kit (Laravel, Inertia, Vue 3, Fortify authentication, Pest) and a CI workflow ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). The first AI feature is wired: a logged-in user can paste a recipe on `/recipes/analyze` and get its ingredients, quantities and allergens from OpenRouter (through `laravel/ai`), validated server-side, with every call logged in `ai_call_logs` with its billed cost. Admins see these costs on `/admin/ai-usage`; per-user quotas (O4) are still open. There is no business entity yet (`Dish`, `Ingredient`…), so nothing is priced or saved. Every feature below is **Planned** unless stated otherwise.
 
 School project 2 of the *Projet d'intégration de développement* course (5IDEV, Ifosup Wavre, 2026-2027): [course page](https://cours.tsix.be/cours/projet-dintegration-de-developpement/projet-2).
 
@@ -135,7 +135,7 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 
 **O4 · Cost and quotas**
 - [x] `ai_call_logs`: date, user, model, tokens in/out, cost, duration, success/failure
-- [ ] Admin dashboard: totals per day and per user
+- [x] Admin dashboard: totals per day, outcome and model, 5 most expensive users (`/admin/ai-usage`)
 - [ ] Quota per user/group tied to the tier, checked before each call
 
 **O5 · AI failure handling**
@@ -290,7 +290,7 @@ erDiagram
         bigint restaurant_id FK
         string name
         string email UK
-        string role "user or admin"
+        boolean is_admin
     }
     TIERS {
         bigint id PK
@@ -502,11 +502,16 @@ DB_PASSWORD=
 OPENROUTER_API_KEY=
 OPENROUTER_MODEL=           # empty means openai/gpt-6-luna
 AI_TIMEOUT_SECONDS=         # empty means 60
+AI_BUDGET_USD=              # shown on the cost dashboard, blocks nothing; empty means 0.50
 AI_PROVIDER=fake            # planned (O5), read by nothing yet: fake | openrouter
 AI_FAKE_SCENARIO=           # planned (O5): ok | timeout | down | credit | invalid_json | bad_schema
 ```
 
 To check the AI setup with one real call (it costs real credit, about $0.0002), run `php artisan recipe:try`. It prints the outcome, tokens, billed cost and duration, and logs the call in `ai_call_logs`.
+
+### Cost dashboard
+
+Admins see what the model calls cost on `/admin/ai-usage`. To create the first admin, register an account, then run `php artisan user:make-admin <email>` (`--revoke` removes the role). The budget counts every call in this database. Because the key is shared, the remaining amount shown is an upper bound. For local screenshots, `php artisan db:seed --class=AiUsageDemoSeeder` adds a fake admin (login in the seeder's docblock), four fake users and 150 fake calls. Fake calls count in the local totals and budget, and the seeder refuses to run in production.
 
 ## Requirements
 
@@ -593,7 +598,7 @@ docs/
 | S2 (10 Nov) | README ✅, scope ✅, Laravel skeleton and CI (written and passing locally, first CI run on GitHub pending), continuous deployment to Hetzner (workflow written, first real deploy pending) | 🔜 in progress |
 | S3 (17 Nov) | Laravel skeleton ✅, CI ✅, auth and roles, schema and seeders | ⬜ |
 | S4 (24 Nov) | **Review 1**: O1 end to end with fake provider, then OpenRouter. Done: real OpenRouter call, validation, call log with billed cost. Not done: price list, food cost, saving dishes | 🔜 in progress |
-| S5 (1 Dec) | Cost log, admin dashboard, quotas, O5 scenarios | ⬜ |
+| S5 (1 Dec) | Cost log ✅, admin dashboard ✅, quotas, O5 scenarios | 🔜 in progress |
 | S6 (8 Dec) | QR menu, weekly menus, landing page, tiers | ⬜ |
 | S7 (15 Dec) | **Review 2**: legal pages, account deletion, mobile polish, deploy | ⬜ |
 | 3 Jan 2027, 23:59 | Submission | ⬜ |

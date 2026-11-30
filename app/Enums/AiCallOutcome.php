@@ -16,6 +16,21 @@ enum AiCallOutcome: string
     case NoIngredients = 'no_ingredients';
 
     /**
+     * Short French label for the admin pages.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Success => 'Succès',
+            self::Timeout => 'Délai dépassé',
+            self::ProviderDown => 'Service indisponible',
+            self::CreditExhausted => 'Crédit épuisé',
+            self::InvalidResponse => 'Réponse invalide',
+            self::NoIngredients => 'Aucun ingrédient',
+        };
+    }
+
+    /**
      * French message shown to the chef. Null on success.
      */
     public function userMessage(): ?string

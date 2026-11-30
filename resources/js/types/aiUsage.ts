@@ -1,0 +1,61 @@
+/** Costs are decimal strings in USD, formatted only when displayed. */
+export type AiUsagePeriod = '7d' | '30d' | 'all';
+
+export type AiUsageTotals = {
+    cost_usd: string;
+    calls: number;
+    success_rate: number;
+    avg_cost_per_success_usd: string;
+    avg_duration_ms: number;
+    tokens_in: number;
+    tokens_out: number;
+};
+
+export type AiUsageBudget = {
+    cap_usd: string;
+    spent_usd: string;
+    remaining_usd: string;
+};
+
+export type AiUsageDay = {
+    /** UTC day, as YYYY-MM-DD. */
+    date: string;
+    calls: number;
+    cost_usd: string;
+};
+
+export type AiUsageOutcome = {
+    outcome: string;
+    label: string;
+    calls: number;
+    cost_usd: string;
+};
+
+export type AiUsageModel = {
+    model: string;
+    calls: number;
+    cost_usd: string;
+    tokens_in: number;
+    tokens_out: number;
+};
+
+export type AiUsageUser = {
+    name: string;
+    email: string | null;
+    calls: number;
+    cost_usd: string;
+};
+
+export type AiUsageCall = {
+    id: number;
+    created_at: string | null;
+    user: string;
+    model: string;
+    outcome: string;
+    outcome_label: string;
+    tokens_in: number;
+    tokens_out: number;
+    cost_usd: string | null;
+    duration_ms: number;
+    error: string | null;
+};

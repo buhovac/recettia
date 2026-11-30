@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Enums\AiCallOutcome;
+use Database\Factories\AiCallLogFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -26,6 +28,9 @@ use Illuminate\Support\Carbon;
 #[Fillable(['user_id', 'feature', 'provider', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'outcome', 'error'])]
 class AiCallLog extends Model
 {
+    /** @use HasFactory<AiCallLogFactory> */
+    use HasFactory;
+
     /**
      * @return BelongsTo<User, $this>
      */

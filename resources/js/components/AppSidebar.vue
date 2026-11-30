@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { BookOpen, ChefHat, FolderGit2, LayoutGrid } from '@lucide/vue';
+import { Link, usePage } from '@inertiajs/vue3';
+import {
+    BookOpen,
+    ChefHat,
+    CircleDollarSign,
+    FolderGit2,
+    LayoutGrid,
+} from '@lucide/vue';
+import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -15,6 +22,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { aiUsage } from '@/routes/admin';
 import { analyze } from '@/routes/recipes';
 import type { NavItem } from '@/types';
 
@@ -30,6 +38,18 @@ const mainNavItems: NavItem[] = [
         icon: ChefHat,
     },
 ];
+
+const page = usePage();
+
+// Only hides the link: the server checks the viewAiUsage gate.
+const visibleNavItems = computed<NavItem[]>(() =>
+    page.props.auth.user.is_admin
+        ? [
+              ...mainNavItems,
+              { title: 'Coûts IA', href: aiUsage(), icon: CircleDollarSign },
+          ]
+        : mainNavItems,
+);
 
 const footerNavItems: NavItem[] = [
     {
@@ -60,7 +80,7 @@ const footerNavItems: NavItem[] = [
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :items="mainNavItems" />
+            <NavMain :items="visibleNavItems" />
         </SidebarContent>
 
         <SidebarFooter>

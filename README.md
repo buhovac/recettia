@@ -144,7 +144,7 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 - [ ] Clear message, input preserved, non-AI features still reachable
 
 **O6 · Offer**
-- [ ] Public landing page
+- [x] Public landing page
 - [ ] Two tiers (Free, Pro), quotas derived from observed costs
 - [ ] Admin switches a user's tier manually (no payment)
 

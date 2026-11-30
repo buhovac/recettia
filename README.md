@@ -10,7 +10,7 @@ It is **not** a chat wrapper. There is no conversation and no free-form answer s
 
 ## Status
 
-🚧 **Skeleton in place.** Course week S2 (10 Nov 2026), heading towards review 1 on 24 Nov 2026. The repository contains the official Laravel Vue starter kit (Laravel, Inertia, Vue 3, Fortify authentication, Pest) and a CI workflow ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). The first AI feature is wired: a logged-in user can paste a recipe on `/recipes/analyze` and get its ingredients, quantities and allergens from OpenRouter (through `laravel/ai`), validated server-side, with every call logged in `ai_call_logs` with its billed cost. Admins see these costs on `/admin/ai-usage`; per-user monthly quotas and a global budget guard are checked before each call (O4). There is no business entity yet (`Dish`, `Ingredient`…), so nothing is priced or saved. Every feature below is **Planned** unless stated otherwise.
+🚧 **Skeleton in place.** Course week S2 (10 Nov 2026), heading towards review 1 on 24 Nov 2026. The repository contains the official Laravel Vue starter kit (Laravel, Inertia, Vue 3, Fortify authentication, Pest) and a CI workflow ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). The first AI feature is wired: a logged-in user can paste a recipe on `/recipes/analyze` and get its ingredients, quantities and allergens from OpenRouter (through `laravel/ai`), validated server-side, with every call logged in `ai_call_logs` with its billed cost. Admins see these costs on `/admin/ai-usage`; per-user monthly quotas and a global budget guard are checked before each call (O4). After login, `/dashboard` shows each user their remaining analyses. There is no business entity yet (`Dish`, `Ingredient`…), so nothing is priced or saved. Every feature below is **Planned** unless stated otherwise.
 
 School project 2 of the *Projet d'intégration de développement* course (5IDEV, Ifosup Wavre, 2026-2027): [course page](https://cours.tsix.be/cours/projet-dintegration-de-developpement/projet-2).
 
@@ -532,7 +532,7 @@ npm run types:check                                 # vue-tsc
 npm run build
 ```
 
-Besides the starter kit's own tests (authentication, email verification, profile and security settings), the recipe analysis is covered: the validator of the model answer (unit tests), and the analysis page with a faked model (success, rejected answer, no ingredients, timeout, provider down, credit exhausted, input validation, call logging). No test calls OpenRouter: the agent is faked with `preventStrayPrompts()`. Planned: tests for policies, cost formulas and the O5 scenario fake provider.
+Besides the starter kit's own tests (authentication, email verification, profile and security settings), the recipe analysis is covered: the validator of the model answer (unit tests), and the analysis page with a faked model (success, rejected answer, no ingredients, timeout, provider down, credit exhausted, input validation, call logging). The dashboard tests cover the quota and budget props for users and admins. No test calls OpenRouter: the agent is faked with `preventStrayPrompts()`. Planned: tests for policies, cost formulas and the O5 scenario fake provider.
 
 ---
 
@@ -562,7 +562,7 @@ app/
 ├── Ai/Agents/            # laravel/ai agents: RecipeAnalysisAgent (prompt + strict schema)
 ├── Console/Commands/     # recipe:try, one real model call to check the setup
 ├── Enums/                # Allergen (closed list of 14), AiCallOutcome
-├── Http/                 # settings controllers (starter kit), RecipeAnalysisController, Form Requests
+├── Http/                 # settings controllers (starter kit), DashboardController, RecipeAnalysisController, Form Requests
 ├── Models/               # User, AiCallLog; (planned) Dish, Ingredient, RecipeItem, MenuSection, WeeklyMenu
 ├── Providers/
 ├── Policies/             # (planned) owner scoping

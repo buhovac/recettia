@@ -2,7 +2,7 @@
 id: AN-003
 titre: Essai - l'IA peut-elle donner le prix d'un ingrédient en supermarché belge ?
 statut: en cours
-branche: spike/ai-price-estimate
+branche: experiment/ai-price-estimate
 créé: 2026-12-01
 mis-à-jour: 2026-12-01
 ---

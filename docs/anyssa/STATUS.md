@@ -11,7 +11,7 @@ Le message au groupe est envoyé sur Teams : découpage du calcul du coût en 5 
 | Ticket | Sujet                                                    | Statut                          |
 | ------ | -------------------------------------------------------- | ------------------------------- |
 | AN-001 | Analyse d'une recette par OpenRouter, journal des appels | en cours (PR #7)                |
-| AN-002 | Brouillon de recette depuis un nom de plat               | ouvert, à valider par le groupe |
+| AN-002 | Suggestion de recette depuis un nom de plat              | ouvert, à valider par le groupe |
 
 ## Prochaine action
 

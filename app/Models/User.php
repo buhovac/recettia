@@ -73,4 +73,22 @@ class User extends Authenticatable implements PasskeyUser
             'ai_quota_monthly' => 'integer',
         ];
     }
+
+    /** @return HasMany<Dish, $this> */
+    public function dishes(): HasMany
+    {
+        return $this->hasMany(Dish::class);
+    }
+
+    /** @return HasMany<Ingredient, $this> */
+    public function ingredients(): HasMany
+    {
+        return $this->hasMany(Ingredient::class);
+    }
+
+    /** @return HasMany<WeeklyMenu, $this> */
+    public function weeklyMenus(): HasMany
+    {
+        return $this->hasMany(WeeklyMenu::class);
+    }
 }

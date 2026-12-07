@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable(['user_id', 'name', 'recipe_text', 'portions', 'target_margin', 'status', 'allergens_confirmed_at', 'ai_generated'])]
+class Dish extends Model
+{
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** @return HasMany<RecipeItem, $this> */
+    public function recipeItems(): HasMany
+    {
+        return $this->hasMany(RecipeItem::class);
+    }
+
+    /** @return HasMany<DishAllergen, $this> */
+    public function allergens(): HasMany
+    {
+        return $this->hasMany(DishAllergen::class);
+    }
+
+    /** @return BelongsToMany<MenuSection, $this> */
+    public function menuSections(): BelongsToMany
+    {
+        return $this->belongsToMany(MenuSection::class)->withPivot('position')->withTimestamps();
+    }
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'portions' => 'integer',
+            'target_margin' => 'decimal:2',
+            'allergens_confirmed_at' => 'datetime',
+            'ai_generated' => 'boolean',
+        ];
+    }
+}

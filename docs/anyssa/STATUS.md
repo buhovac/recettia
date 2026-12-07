@@ -1,21 +1,21 @@
-# État d'Anyssa, mis à jour le 2026-11-24
+# État d'Anyssa, mis à jour le 2026-12-07
 
 ## Où j'en suis
 
-AN-001 est terminé côté code : la PR #7 est ouverte et sa CI est verte. L'analyse a été testée en local, sur PostgreSQL, avec six appels réels.
-La PR attend une relecture et sa fusion. Ensuite, Marko met la clé dans `shared/.env` sur le serveur et lance `php artisan recipe:try` en production.
-Le message au groupe est envoyé sur Teams : découpage du calcul du coût en 5 morceaux, et proposition de tests sur PostgreSQL dans la CI.
+L'étape 7 de la feuille de route (AN-004) est faite sur `feature/french-ui-and-roles` : interface et messages du serveur en français, rôles décrits et testés, favicons recettIA, vérification responsive, clavier et contraste.
+La CI passe en local (Pint, Larastan, `vp check`, `types:check`, build, Pest). Il reste à commiter et ouvrir la PR.
+Mon étape suivante est l'étape 4 (prix fournisseurs, coût, fiche technique) : elle attend les tables de l'étape 1 de Jean-Marie, dont aucune branche n'est visible sur GitHub au 2026-12-07.
 
 ## Tickets ouverts
 
-| Ticket | Sujet                                                    | Statut                          |
-| ------ | -------------------------------------------------------- | ------------------------------- |
-| AN-001 | Analyse d'une recette par OpenRouter, journal des appels | en cours (PR #7)                |
-| AN-002 | Suggestion de recette depuis un nom de plat              | ouvert, à valider par le groupe |
+| Ticket | Sujet                                              | Statut                                    |
+| ------ | -------------------------------------------------- | ----------------------------------------- |
+| AN-004 | Rôles, interface en français, responsive (étape 7) | en cours, PR à ouvrir                     |
+| AN-003 | Essai : prix des ingrédients par l'IA              | essai, sur `experiment/ai-price-estimate` |
+| AN-002 | Suggestion de recette depuis un nom de plat        | idée, à valider par le groupe             |
 
 ## Prochaine action
 
-1. Vérifier sur GitHub si la PR #7 est fusionnée, puis vérifier l'appel réel en production (`php artisan recipe:try` sur le serveur, par Marko).
-2. Pour la démonstration : créer un compte sur le site en production et lancer une analyse.
-3. Lire les réponses du groupe sur Teams : qui prend quel morceau du calcul du coût, D-002 (schéma), tests sur PostgreSQL, AN-002, ZDR.
-4. Proposer une PR pour le skill `ma-stack` et le tableau « Commandes » d'`AGENTS.md` (ils sont encore vides).
+1. Commiter AN-004 et ouvrir la PR ; demander à Marko de mettre `APP_LOCALE=fr` dans le `.env` du serveur.
+2. Prévenir le groupe que chacun doit mettre `APP_LOCALE=fr` dans son `.env` local.
+3. Vérifier mercredi si une branche de l'étape 1 existe ; sinon, décider comment débloquer l'étape 4.

@@ -31,8 +31,8 @@ onUnmounted(() => clearTwoFactorAuthData());
     <div v-if="canManageTwoFactor" class="space-y-6">
         <Heading
             variant="small"
-            title="Two-factor authentication"
-            description="Manage your two-factor authentication settings"
+            title="Authentification à deux facteurs"
+            description="Gérez les paramètres de l'authentification à deux facteurs"
         />
 
         <div
@@ -40,14 +40,15 @@ onUnmounted(() => clearTwoFactorAuthData());
             class="flex flex-col items-start justify-start space-y-4"
         >
             <p class="text-sm text-muted-foreground">
-                When you enable two-factor authentication, you will be prompted
-                for a secure pin during login. This pin can be retrieved from a
-                TOTP-supported application on your phone.
+                Une fois l'authentification à deux facteurs activée, un code
+                sécurisé vous sera demandé à chaque connexion. Vous trouverez ce
+                code dans une application d'authentification (TOTP) sur votre
+                téléphone.
             </p>
 
             <div>
                 <Button v-if="hasSetupData" @click="showSetupModal = true">
-                    <ShieldCheck />Continue setup
+                    <ShieldCheck />Poursuivre la configuration
                 </Button>
                 <Form
                     v-else
@@ -56,7 +57,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                     #default="{ processing }"
                 >
                     <Button type="submit" :disabled="processing">
-                        Enable 2FA
+                        Activer la 2FA
                     </Button>
                 </Form>
             </div>
@@ -64,9 +65,9 @@ onUnmounted(() => clearTwoFactorAuthData());
 
         <div v-else class="flex flex-col items-start justify-start space-y-4">
             <p class="text-sm text-muted-foreground">
-                You will be prompted for a secure, random pin during login,
-                which you can retrieve from the TOTP-supported application on
-                your phone.
+                Un code sécurisé et aléatoire vous sera demandé à chaque
+                connexion. Vous le trouverez dans l'application
+                d'authentification (TOTP) de votre téléphone.
             </p>
 
             <div class="relative inline">
@@ -76,7 +77,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                         type="submit"
                         :disabled="processing"
                     >
-                        Disable 2FA
+                        Désactiver la 2FA
                     </Button>
                 </Form>
             </div>

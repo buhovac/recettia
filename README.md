@@ -158,7 +158,7 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 **O3 · Accounts and access**
 - [x] Registration, login, logout, password reset (provided by the Laravel Vue starter kit, Fortify)
 - [ ] Email verification: **intentionally disabled** until SMTP is configured (production mail goes to the log for now). New accounts can use the app right away. Re-enabling takes two switches: `MustVerifyEmail` on `App\Models\User` and `Features::emailVerification()` in `config/fortify.php`.
-- [ ] Roles `user` and `admin`
+- [x] Two roles, restaurateur and admin (see [Accounts and roles](#accounts-and-roles-o3))
 - [ ] Policies: a user only sees their own (or their restaurant's) data
 - [ ] Responsive layout usable on a phone
 
@@ -432,6 +432,22 @@ Foreign keys use `restrict` where deleting a parent would silently change a cost
 | Unknown extra keys | warning (ignored) |
 
 Errors reject the whole response and trigger the "unusable response" path (O5). Warnings are shown on the review screen and never block saving a draft.
+
+---
+
+## Accounts and roles (O3)
+
+There are two roles, and no roles table: what the app does needs no more, and it stays easy to explain.
+
+| Role | Who | Can open | Cannot |
+|---|---|---|---|
+| Restaurateur | Every registered user | Dashboard, recipe analysis, settings; later their own drafts, recipes and menus | The admin cost dashboard; other users' data |
+| Admin | A user with `is_admin = true` | Everything a restaurateur can, plus the AI cost dashboard (`/admin/ai-usage`) | — |
+
+- **How the role is checked.** The `viewAiUsage` gate (`AppServiceProvider`) lets only admins through; the admin routes use `can:viewAiUsage`. A guest is sent to the login page.
+- **Quota.** A restaurateur has a monthly quota of analyses; an admin has none. The global budget guard still applies to admins (D-003).
+- **Who becomes admin.** `is_admin` is not mass assignable, so no form can set it. Only someone with access to the server can change it: `php artisan user:make-admin <email>` (`--revoke` removes it). `php artisan user:set-quota` is also a server-side command.
+- **Tests.** `tests/Feature/RolesTest.php` shows what a guest, a restaurateur and an admin can open; `tests/Feature/Admin/` covers the admin pages and commands.
 
 ---
 

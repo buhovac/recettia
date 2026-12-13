@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
  * Costs are summed by AiSpend and leave this class as decimal strings. Calls
  * without a reported cost add nothing to totals. Attempts blocked before the
  * call only appear by outcome and in the recent list: they would distort the rest.
+ * Simulated calls (is_fake) never enter a cost, total or average: they are only
+ * counted apart and flagged in the recent list.
  */
 class AiUsageReport
 {
@@ -39,11 +41,12 @@ class AiUsageReport
         $from = $period->startsAt();
 
         $logs = AiCallLog::query()
-            ->select(['id', 'user_id', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'outcome', 'created_at'])
+            ->select(['id', 'user_id', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'outcome', 'is_fake', 'created_at'])
             ->when($from, fn ($query) => $query->where('created_at', '>=', $from))
             ->get()
             ->toBase();
 
+        [$simulated, $logs] = $logs->partition(fn (AiCallLog $log): bool => $log->is_fake);
         $calls = $logs->reject(fn (AiCallLog $log): bool => $log->outcome->isBlocked());
 
         return [
@@ -53,8 +56,30 @@ class AiUsageReport
             'by_outcome' => $this->byOutcome($logs),
             'by_model' => $this->byModel($calls),
             'top_users' => $this->topUsers($calls),
+            'simulated' => $this->simulated($simulated),
             'recent' => $this->recent($from),
         ];
+    }
+
+    /**
+     * Simulated calls, counted apart: they cost nothing and use no quota.
+     *
+     * @param  Collection<int, AiCallLog>  $logs
+     * @return array{calls: int, by_outcome: list<array{outcome: string, label: string, calls: int}>}
+     */
+    private function simulated(Collection $logs): array
+    {
+        $byOutcome = [];
+
+        foreach (AiCallOutcome::cases() as $outcome) {
+            $count = $logs->filter(fn (AiCallLog $log): bool => $log->outcome === $outcome)->count();
+
+            if ($count > 0) {
+                $byOutcome[] = ['outcome' => $outcome->value, 'label' => $outcome->label(), 'calls' => $count];
+            }
+        }
+
+        return ['calls' => $logs->count(), 'by_outcome' => $byOutcome];
     }
 
     /**
@@ -226,6 +251,7 @@ class AiUsageReport
                 'cost_usd' => $log->cost_usd,
                 'duration_ms' => $log->duration_ms,
                 'error' => $this->shorten($log->error),
+                'is_fake' => $log->is_fake,
             ])
             ->all());
     }

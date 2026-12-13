@@ -39,7 +39,23 @@ class AiCallLogFactory extends Factory
             'duration_ms' => fake()->numberBetween(800, 20000),
             'outcome' => $outcome,
             'error' => $outcome === AiCallOutcome::Success ? null : 'Demo error: '.$outcome->value,
+            'is_fake' => false,
         ];
+    }
+
+    /**
+     * A call answered by the simulated provider: free, no tokens.
+     */
+    public function simulated(): static
+    {
+        return $this->state(fn (): array => [
+            'is_fake' => true,
+            'provider' => 'fake',
+            'model' => 'fake/success',
+            'tokens_in' => 0,
+            'tokens_out' => 0,
+            'cost_usd' => '0',
+        ]);
     }
 
     /**

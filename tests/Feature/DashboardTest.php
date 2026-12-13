@@ -132,7 +132,7 @@ class DashboardTest extends TestCase
                     ['quota', 'budgetExhausted'],
                     array_values(array_diff(
                         array_keys($page->toArray()['props']),
-                        ['errors', 'name', 'auth', 'sidebarOpen'],
+                        ['errors', 'name', 'auth', 'aiDemoMode', 'sidebarOpen'],
                     )),
                 );
                 $this->assertEqualsCanonicalizing(

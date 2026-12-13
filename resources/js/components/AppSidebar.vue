@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { ChefHat, CircleDollarSign, LayoutGrid } from '@lucide/vue';
+import {
+    ChefHat,
+    CircleDollarSign,
+    FlaskConical,
+    LayoutGrid,
+} from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
@@ -15,7 +20,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import { aiUsage } from '@/routes/admin';
+import { aiProvider, aiUsage } from '@/routes/admin';
 import { analyze } from '@/routes/recipes';
 import type { NavItem } from '@/types';
 
@@ -40,6 +45,7 @@ const visibleNavItems = computed<NavItem[]>(() =>
         ? [
               ...mainNavItems,
               { title: 'Coûts IA', href: aiUsage(), icon: CircleDollarSign },
+              { title: 'Admin', href: aiProvider(), icon: FlaskConical },
           ]
         : mainNavItems,
 );

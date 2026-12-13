@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\AiProvider\AiProviderSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // One read of the provider settings per request (or per queued job).
+        $this->app->scoped(AiProviderSettings::class);
     }
 
     /**
@@ -28,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
 
         Gate::define('viewAiUsage', fn (User $user): bool => $user->is_admin);
+        Gate::define('manageAiProvider', fn (User $user): bool => $user->is_admin);
     }
 
     /**

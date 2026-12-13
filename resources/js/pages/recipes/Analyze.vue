@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import { TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import RecipeAnalysisController from '@/actions/App/Http/Controllers/RecipeAnalysisController';
+import AiDemoNotice from '@/components/AiDemoNotice.vue';
 import AlertError from '@/components/AlertError.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -194,6 +195,7 @@ const formatQuantity = (quantity: number): string =>
             </Button>
         </form>
 
+        <AiDemoNotice />
         <AlertError
             v-if="analysis?.error"
             :errors="[analysis.error]"

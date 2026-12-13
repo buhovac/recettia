@@ -20,6 +20,8 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            /** True while an admin has switched the model calls to the simulated provider. */
+            aiDemoMode: boolean;
             [key: string]: unknown;
         };
     }

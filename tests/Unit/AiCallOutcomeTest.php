@@ -13,3 +13,10 @@ test('only the quota and budget outcomes are blocked attempts', function () {
 
     expect(array_values($blocked))->toBe([AiCallOutcome::QuotaExceeded, AiCallOutcome::BudgetExhausted]);
 });
+
+test('a rate-limited call is a failure that keeps the quota, with its own French message', function () {
+    expect(AiCallOutcome::RateLimited->consumesQuota())->toBeFalse()
+        ->and(AiCallOutcome::RateLimited->isBlocked())->toBeFalse()
+        ->and(AiCallOutcome::RateLimited->label())->toBe('Trop de demandes')
+        ->and(AiCallOutcome::RateLimited->userMessage())->toContain('Votre recette est conservée');
+});

@@ -168,9 +168,9 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 - [x] Quota per user, checked before each call (tiers come with O6). Each user gets `AI_QUOTA_MONTHLY` analyses per calendar month (UTC), unless `php artisan user:set-quota` sets another limit; admins are exempt. A global guard also blocks every call, admins included, once the recorded spend reaches `AI_BUDGET_USD`.
 
 **O5 · AI failure handling**
-- [ ] Fake AI provider with scenarios (ok, timeout, down, credit exhausted, invalid JSON)
-- [ ] Admin setting to force a failure scenario
-- [ ] Clear message, input preserved, non-AI features still reachable
+- [x] Simulated AI provider with scenarios (success, timeout, provider down, credit exhausted, invalid JSON, no ingredients, rate limited); simulated calls are logged with `is_fake`, cost nothing and use no quota or budget ([D-004](docs/decisions/D-004-fournisseur-ia-simule.md))
+- [x] Admin setting to switch real / simulated and force a scenario at runtime (`/admin/ai-provider`), with a "Mode démonstration" notice on the analysis page
+- [x] Clear French message per outcome, recipe text kept in the form, non-AI features still reachable
 
 **O6 · Offer**
 - [x] Public landing page
@@ -200,7 +200,7 @@ flowchart LR
         CTRL["Controllers + Form Requests"]
         POL["Policies + quota guard"]
         AI["RecipeAnalyzer service"]
-        FAKE["Agent fake (tests); scenario fake (planned, O5)"]
+        FAKE["Agent fake (tests); simulated provider with scenarios (O5)"]
         ORC["RecipeAnalysisAgent (laravel/ai)"]
         VAL["JSON validator"]
         COST["Food cost service"]
@@ -226,7 +226,7 @@ flowchart LR
     AI -.-> QUEUE
 ```
 
-The browser never talks to OpenRouter. The API key lives only in the server environment. Model calls go through the official Laravel AI SDK (`laravel/ai`), with OpenRouter as the default provider ([D-001](docs/decisions/D-001-laravel-ai-openrouter.md)). Tests replace the agent with `RecipeAnalysisAgent::fake()` and never reach OpenRouter. A fake provider for live failure demos (`AI_PROVIDER`, `AI_FAKE_SCENARIO`) is still planned (O5).
+The browser never talks to OpenRouter. The API key lives only in the server environment. Model calls go through the official Laravel AI SDK (`laravel/ai`), with OpenRouter as the default provider ([D-001](docs/decisions/D-001-laravel-ai-openrouter.md)). Tests replace the agent with `RecipeAnalysisAgent::fake()` and never reach OpenRouter. For live demos an admin can switch to a simulated provider (`FakeRecipeModel`), which replaces only the model call (O5, [D-004](docs/decisions/D-004-fournisseur-ia-simule.md)).
 
 ### Trust boundary
 
@@ -280,7 +280,7 @@ food_cost_ratio = cost_per_portion / selling_price
 | AI gateway | OpenRouter, called from Laravel only |
 | Model | `openai/gpt-6-luna` by default (`OPENROUTER_MODEL`), see [D-001](docs/decisions/D-001-laravel-ai-openrouter.md) |
 | QR code generation | Library TBD |
-| Tests | Pest 5; `Agent::fake()` for model calls; scenario fake provider *(planned, O5)* |
+| Tests | Pest 5; `Agent::fake()` for model calls; simulated provider scenarios (O5) |
 | Lint / format / types | Laravel Pint, Larastan, `vp check` (lint + format), vue-tsc |
 | CI | GitHub Actions |
 | Hosting | Hetzner |
@@ -453,14 +453,16 @@ There are two roles, and no roles table: what the app does needs no more, and it
 
 ## AI failure handling (O5)
 
-Every case is reproducible without spending credit, through the fake provider (`AI_PROVIDER=fake`) or an admin setting that forces a scenario *(planned)*. Already in place: each case below has its own outcome in `ai_call_logs`, its own French message on the analysis page, and a test that simulates it with `Agent::fake()`. A text with no ingredient at all (for example only a dish name) gets its own message and outcome (`no_ingredients`).
+Every case is reproducible without spending credit: an admin opens `/admin/ai-provider` (sidebar entry "Admin"), chooses "Simulé" and a scenario. The setting is saved in the `app_settings` table and applies to the next analysis, without editing the server `.env`; `AI_PROVIDER` / `AI_FAKE_SCENARIO` are only the fallback, and anything but `AI_PROVIDER=fake` means real. The simulated provider replaces only the model call: validation, outcome mapping, logging and messages run for real. Simulated calls are logged with `is_fake = true`, zero cost and tokens, never use quota and never count toward the budget or spending figures, and the budget guard is skipped for them (the per-user quota check still runs); the cost dashboard counts them apart with a "Simulé" badge. While the simulated mode is on, the analysis page shows "Mode démonstration : résultat simulé, ne pas utiliser pour de vrais allergènes". See [D-004](docs/decisions/D-004-fournisseur-ia-simule.md).
 
 | Case | How to trigger | What the user sees | What is preserved |
 |---|---|---|---|
-| Timeout | Fake scenario `timeout` / admin toggle | "The analysis took too long. Your text is kept; try again or enter the ingredients manually." | Recipe text, existing drafts, quota not consumed |
-| Provider down | Fake scenario `down` (HTTP 5xx / connection error) | "The AI service is unavailable right now. Everything else still works." | Recipe text, existing drafts, quota not consumed |
-| Credit exhausted | Fake scenario `credit` (HTTP 402) | Same message as provider down; admin sees an alert on the dashboard | Recipe text, existing drafts, quota not consumed |
-| Unusable response | Fake scenario `invalid_json` / `bad_schema` | "The AI answer could not be used. Try again or enter the ingredients manually." | Recipe text, existing drafts, quota not consumed |
+| Timeout | Scenario `timeout` | "The analysis took too long. Your text is kept; try again or enter the ingredients manually." | Recipe text, existing drafts, quota not consumed |
+| Provider down | Scenario `provider_down` (connection error) | "The AI service is unavailable right now. Everything else still works." | Recipe text, existing drafts, quota not consumed |
+| Credit exhausted | Scenario `credit_exhausted` (HTTP 402) | Same message as provider down; admin sees an alert on the dashboard | Recipe text, existing drafts, quota not consumed |
+| Unusable response | Scenario `invalid_json` | "The AI answer could not be used. Try again or enter the ingredients manually." | Recipe text, existing drafts, quota not consumed |
+| No ingredients | Scenario `no_ingredients` | "No ingredient found in this text. Paste the full recipe, with its ingredients and quantities." | Recipe text; the call counts as an analysis |
+| Rate limited / overloaded | Scenario `rate_limited` (real: HTTP 429, or 502/503/504 overload) | "The AI service is receiving too many requests right now. Try again in a minute." | Recipe text, quota not consumed |
 | User quota reached | Set a tier quota to 0 | "You have used all analyses for this month." with the tier info | Recipe text; no call is made |
 
 In every case: no stack trace, the price list, dishes, menus and QR menu stay reachable, and the failed call is logged with its outcome.
@@ -558,8 +560,8 @@ OPENROUTER_MODEL=           # empty means openai/gpt-6-luna
 AI_TIMEOUT_SECONDS=         # empty means 60
 AI_BUDGET_USD=              # at this recorded spend, every AI call is blocked; empty means 0.50, 0 disables the guard
 AI_QUOTA_MONTHLY=           # analyses per user per month (UTC); empty means 10, 0 means none
-AI_PROVIDER=fake            # planned (O5), read by nothing yet: fake | openrouter
-AI_FAKE_SCENARIO=           # planned (O5): ok | timeout | down | credit | invalid_json | bad_schema
+AI_PROVIDER=real            # fallback for /admin/ai-provider: real | fake; empty or unknown means real
+AI_FAKE_SCENARIO=           # used when fake: success | timeout | provider_down | credit_exhausted | invalid_json | no_ingredients | rate_limited
 ```
 
 To check the AI setup with one real call (it costs real credit, about $0.0002), run `php artisan recipe:try`. It prints the outcome, tokens, billed cost and duration, and logs the call in `ai_call_logs`.
@@ -586,7 +588,7 @@ npm run types:check                                 # vue-tsc
 npm run build
 ```
 
-Besides the starter kit's own tests (authentication, email verification, profile and security settings), the recipe analysis is covered: the validator of the model answer (unit tests), and the analysis page with a faked model (success, rejected answer, no ingredients, timeout, provider down, credit exhausted, input validation, call logging). The dashboard tests cover the quota and budget props for users and admins. No test calls OpenRouter: the agent is faked with `preventStrayPrompts()`. Planned: tests for policies, cost formulas and the O5 scenario fake provider.
+Besides the starter kit's own tests (authentication, email verification, profile and security settings), the recipe analysis is covered: the validator of the model answer (unit tests), and the analysis page with a faked model (success, rejected answer, no ingredients, timeout, provider down, credit exhausted, input validation, call logging). The dashboard tests cover the quota and budget props for users and admins. No test calls OpenRouter: the agent is faked with `preventStrayPrompts()`. The simulated provider is covered scenario by scenario through the real analysis route, with the admin page and the dashboard. Planned: tests for policies and cost formulas.
 
 ---
 

@@ -256,12 +256,14 @@ Each OpenRouter response carries a `usage` object (prompt tokens, completion tok
 ### Food cost formulas (computed in code)
 
 ```text
-gross_qty       = net_qty / (1 - waste_pct)
-item_cost       = gross_qty × ingredient.unit_price
+gross_qty        = net_qty / (1 - waste_pct / 100)
+item_cost        = gross_qty in the price unit / ingredient.purchase_quantity × ingredient.price
 cost_per_portion = Σ item_cost / dish.portions
-selling_price   = cost_per_portion / (1 - target_margin)
-food_cost_ratio = cost_per_portion / selling_price
+selling_price    = cost_per_portion / (1 - target_margin / 100)
+food_cost_ratio  = cost_per_portion / selling_price
 ```
+
+`waste_pct` and `target_margin` are percentages (0 to below 100). A price is for one pack: `price` euros for `purchase_quantity` of `unit` (for example 2.19 for 250 g). Units convert within mass (g, kg) and volume (ml, cl, l) only; grams are never converted to millilitres. A line without a price, or measured in another kind of unit than its price, makes the cost incomplete and no selling price is suggested (BR13). The formulas live in `app/Services/FoodCost/FoodCostCalculator.php`, with unit tests in `tests/Unit/FoodCost/`.
 
 ---
 

@@ -1,10 +1,10 @@
 ---
 id: AN-005
 titre: Calcul du coût matière, base commune de l'étape 4 (O1)
-statut: en cours
+statut: en revue
 branche: feature/food-cost-calculator
 créé: 2026-12-13
-mis-à-jour: 2026-12-13
+mis-à-jour: 2026-12-14
 ---
 
 ## Contexte
@@ -25,7 +25,7 @@ mis-à-jour: 2026-12-13
 - [x] README : section des formules mise à jour.
 - [x] Pint, Larastan et tous les tests Pest passent.
 - [x] Migration essayée sur PostgreSQL 16 (les tests tournent sur SQLite).
-- [ ] PR ouverte et relue.
+- [ ] PR ouverte (#27) et relue.
 
 ## Questions ouvertes
 

@@ -3,6 +3,7 @@ import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import LegalFooter from '@/components/LegalFooter.vue';
 import { Toaster } from '@/components/ui/sonner';
 import type { BreadcrumbItem } from '@/types';
 
@@ -21,6 +22,9 @@ withDefaults(defineProps<Props>(), {
         <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
             <AppSidebarHeader :breadcrumbs="breadcrumbs" />
             <slot />
+            <LegalFooter
+                class="mt-auto px-4 pt-8 pb-4 text-sm text-muted-foreground"
+            />
         </AppContent>
         <Toaster />
     </AppShell>

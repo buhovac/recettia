@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import RecipeAnalysisController from '@/actions/App/Http/Controllers/RecipeAnalysisController';
@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { legal } from '@/routes';
 import { analyze } from '@/routes/recipes';
 
 type Ingredient = {
@@ -124,10 +125,20 @@ const formatQuantity = (quantity: number): string =>
                 name="recipe_text"
                 rows="8"
                 :maxlength="maxLength"
+                aria-describedby="ai-notice"
                 required
                 placeholder="Risotto aux crevettes pour 4 personnes : 320 g de riz arborio, 400 g de crevettes décortiquées…"
                 class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
             />
+            <p id="ai-notice" class="text-sm text-muted-foreground">
+                Votre texte est analysé par un modèle d'intelligence
+                artificielle. Vérifiez toujours les allergènes vous-même.
+                <Link
+                    :href="`${legal().url}#transparence-ia`"
+                    class="underline underline-offset-4 hover:no-underline"
+                    >En savoir plus sur l'IA utilisée</Link
+                >
+            </p>
             <div
                 class="flex items-center justify-between text-xs text-muted-foreground"
             >
@@ -191,7 +202,12 @@ const formatQuantity = (quantity: number): string =>
             title="L'analyse n'a pas abouti."
         />
 
-        <section v-if="recipe" class="flex flex-col gap-4">
+        <!-- Minimal machine-readable marker: this block is model output. -->
+        <section
+            v-if="recipe"
+            class="flex flex-col gap-4"
+            data-ai-generated="true"
+        >
             <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-lg font-semibold">{{ recipe.dish_name }}</h3>
                 <Badge variant="secondary">Généré par IA</Badge>

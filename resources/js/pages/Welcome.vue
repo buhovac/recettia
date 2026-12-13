@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import ComingSoon from '@/components/landing/ComingSoon.vue';
 import LandingActions from '@/components/landing/LandingActions.vue';
 import RecipeDemo from '@/components/landing/RecipeDemo.vue';
+import LegalFooter from '@/components/LegalFooter.vue';
 import { Button } from '@/components/ui/button';
 import { dashboard, home, login } from '@/routes';
 
@@ -274,6 +275,7 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
                         Projet réalisé dans le cadre du cours 5IDEV, Ifosup
                         Wavre
                     </p>
+                    <LegalFooter class="mt-1 text-[13px]" />
                 </div>
             </div>
         </footer>

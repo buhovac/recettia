@@ -23,10 +23,11 @@ use Illuminate\Support\Carbon;
  * @property int $duration_ms
  * @property AiCallOutcome $outcome
  * @property string|null $error
+ * @property bool $is_fake
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['user_id', 'feature', 'provider', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'outcome', 'error'])]
+#[Fillable(['user_id', 'feature', 'provider', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'outcome', 'error', 'is_fake'])]
 class AiCallLog extends Model
 {
     /** @use HasFactory<AiCallLogFactory> */
@@ -54,6 +55,16 @@ class AiCallLog extends Model
     }
 
     /**
+     * Calls to the real provider: the only ones that cost money or use quota.
+     *
+     * @param  Builder<AiCallLog>  $query
+     */
+    public function scopeReal(Builder $query): void
+    {
+        $query->where('is_fake', false);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -64,6 +75,7 @@ class AiCallLog extends Model
             'cost_usd' => 'decimal:8',
             'duration_ms' => 'integer',
             'outcome' => AiCallOutcome::class,
+            'is_fake' => 'boolean',
         ];
     }
 }

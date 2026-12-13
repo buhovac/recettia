@@ -27,11 +27,12 @@ class AiSpend
 
     /**
      * All-time spending in units: the key has no refill. Calls without a reported
-     * cost count as zero. Free rows, blocked attempts included, are not loaded.
+     * cost count as zero. Free rows, blocked attempts included, are not loaded,
+     * and neither are simulated calls (is_fake), whatever their recorded cost.
      */
     public function spent(): int
     {
-        return $this->sum(AiCallLog::query()->select(['id', 'cost_usd'])->where('cost_usd', '>', 0)->get()->toBase());
+        return $this->sum(AiCallLog::query()->real()->select(['id', 'cost_usd'])->where('cost_usd', '>', 0)->get()->toBase());
     }
 
     public function budgetExhausted(): bool

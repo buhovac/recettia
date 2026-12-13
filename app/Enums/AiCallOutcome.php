@@ -16,6 +16,8 @@ enum AiCallOutcome: string
     case InvalidResponse = 'invalid_response';
     // Well-formed answer, but the text held no ingredient (e.g. only a dish name).
     case NoIngredients = 'no_ingredients';
+    // HTTP 429 or provider overloaded (502/503/504…): too many requests for now.
+    case RateLimited = 'rate_limited';
     // Blocked before the call: the model was never reached.
     case QuotaExceeded = 'quota_exceeded';
     case BudgetExhausted = 'budget_exhausted';
@@ -29,7 +31,7 @@ enum AiCallOutcome: string
         return match ($this) {
             self::Success, self::NoIngredients => true,
             self::Timeout, self::ProviderDown, self::CreditExhausted, self::InvalidResponse,
-            self::QuotaExceeded, self::BudgetExhausted => false,
+            self::RateLimited, self::QuotaExceeded, self::BudgetExhausted => false,
         };
     }
 
@@ -53,6 +55,7 @@ enum AiCallOutcome: string
             self::CreditExhausted => 'Crédit épuisé',
             self::InvalidResponse => 'Réponse invalide',
             self::NoIngredients => 'Aucun ingrédient',
+            self::RateLimited => 'Trop de demandes',
             self::QuotaExceeded => 'Quota atteint',
             self::BudgetExhausted => 'Budget épuisé',
         };
@@ -69,6 +72,7 @@ enum AiCallOutcome: string
             self::ProviderDown, self::CreditExhausted => "Le service d'IA est indisponible pour le moment. Votre recette est conservée : réessayez plus tard.",
             self::InvalidResponse => "La réponse de l'IA n'a pas pu être utilisée. Votre recette est conservée : réessayez.",
             self::NoIngredients => 'Aucun ingrédient trouvé dans ce texte. Collez la recette complète, avec ses ingrédients et leurs quantités.',
+            self::RateLimited => "Le service d'IA reçoit trop de demandes en ce moment. Votre recette est conservée : réessayez dans une minute.",
             self::QuotaExceeded => "Vous avez atteint votre quota mensuel d'analyses. Il se renouvelle le ".AiQuota::resetDateLabel().'. Votre recette est conservée.',
             self::BudgetExhausted => 'Le budget IA du projet est épuisé. Votre recette est conservée : réessayez plus tard.',
         };

@@ -9,7 +9,8 @@ use Carbon\CarbonImmutable;
 /**
  * Monthly quota of analyses per user. Months are calendar months in UTC.
  *
- * AiCallOutcome::consumesQuota() decides which calls count.
+ * AiCallOutcome::consumesQuota() decides which calls count. Simulated calls
+ * (is_fake) never count.
  */
 class AiQuota
 {
@@ -29,6 +30,7 @@ class AiQuota
     {
         return AiCallLog::query()
             ->whereBelongsTo($user)
+            ->real()
             ->consumingQuota()
             ->where('created_at', '>=', CarbonImmutable::now('UTC')->startOfMonth())
             ->where('created_at', '<', self::resetsAt())

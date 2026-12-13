@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import BudgetCard from '@/components/admin/BudgetCard.vue';
 import DailyCostChart from '@/components/admin/DailyCostChart.vue';
+import SimulatedCallsCard from '@/components/admin/SimulatedCallsCard.vue';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ import type {
     AiUsageModel,
     AiUsageOutcome,
     AiUsagePeriod,
+    AiUsageSimulated,
     AiUsageTotals,
     AiUsageUser,
 } from '@/types/aiUsage';
@@ -41,6 +43,7 @@ const props = defineProps<{
     by_model: AiUsageModel[];
     top_users: AiUsageUser[];
     recent: AiUsageCall[];
+    simulated: AiUsageSimulated;
 }>();
 
 defineOptions({
@@ -148,6 +151,8 @@ const kpis = computed(() => [
         </dl>
 
         <BudgetCard :budget="budget" />
+
+        <SimulatedCallsCard :simulated="simulated" />
 
         <!-- Blocked attempts are listed even when no call was made. -->
         <template v-if="recent.length > 0">
@@ -394,6 +399,12 @@ const kpis = computed(() => [
                                         >
                                             {{ call.outcome_label }}
                                         </Badge>
+                                        <Badge
+                                            v-if="call.is_fake"
+                                            variant="outline"
+                                            class="ml-1 border-dashed"
+                                            >Simulé</Badge
+                                        >
                                     </td>
                                     <td class="py-2 pr-4 text-right">
                                         {{ formatInteger(call.tokens_in) }} /

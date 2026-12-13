@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
+use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 
 const RECIPE_TEXT = 'Risotto aux crevettes pour 4 personnes : 320 g de riz arborio, 400 g de crevettes décortiquées, 60 g de beurre, 15 cl de vin blanc sec.';
@@ -113,9 +114,13 @@ test('provider failures give a clear message and are logged', function (Throwabl
         fn () => InsufficientCreditsException::forProvider('openrouter', 402),
         AiCallOutcome::CreditExhausted,
     ],
-    'rate limited' => [
+    'rate limited (HTTP 429)' => [
         fn () => RateLimitedException::forProvider('openrouter', 429),
-        AiCallOutcome::ProviderDown,
+        AiCallOutcome::RateLimited,
+    ],
+    'provider overloaded (HTTP 503)' => [
+        fn () => ProviderOverloadedException::forProvider('openrouter', 503),
+        AiCallOutcome::RateLimited,
     ],
 ]);
 

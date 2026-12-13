@@ -61,4 +61,11 @@ export type AiUsageCall = {
     cost_usd: string | null;
     duration_ms: number;
     error: string | null;
+    /** Answered by the simulated provider: free, outside quota and budget. */
+    is_fake: boolean;
+};
+
+export type AiUsageSimulated = {
+    calls: number;
+    by_outcome: { outcome: string; label: string; calls: number }[];
 };

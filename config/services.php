@@ -45,4 +45,10 @@ return [
         'quota_monthly' => is_numeric(env('AI_QUOTA_MONTHLY')) ? (int) env('AI_QUOTA_MONTHLY') : 10,
     ],
 
+    // Fallback only: the setting saved on /admin/ai-provider wins. Anything but `fake` means real.
+    'ai_provider' => [
+        'mode' => env('AI_PROVIDER', 'real'),
+        'fake_scenario' => env('AI_FAKE_SCENARIO'),
+    ],
+
 ];

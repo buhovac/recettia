@@ -11,7 +11,9 @@ use InvalidArgumentException;
 
 /**
  * Food cost of a dish, computed in code only (BR08). The formulas are the
- * README's, with waste_pct and target_margin stored as percentages:
+ * README's, with waste_pct and target_margin stored as percentages. For
+ * waste_pct the README says so (BR06); for target_margin it is an assumption,
+ * not yet confirmed by stage 1, which created the column:
  *
  *   gross_qty        = net_qty / (1 - waste_pct / 100)
  *   item_cost        = gross_qty in the price unit / purchase_quantity × price

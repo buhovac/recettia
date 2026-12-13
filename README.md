@@ -263,7 +263,7 @@ selling_price    = cost_per_portion / (1 - target_margin / 100)
 food_cost_ratio  = cost_per_portion / selling_price
 ```
 
-`waste_pct` and `target_margin` are percentages (0 to below 100). A price is for one pack: `price` euros for `purchase_quantity` of `unit` (for example 2.19 for 250 g). Units convert within mass (g, kg) and volume (ml, cl, l) only; grams are never converted to millilitres. A line without a price, or measured in another kind of unit than its price, makes the cost incomplete and no selling price is suggested (BR13). The formulas live in `app/Services/FoodCost/FoodCostCalculator.php`, with unit tests in `tests/Unit/FoodCost/`.
+`waste_pct` is a percentage, from 0 to below 100 (BR06). `target_margin` is read as a percentage too (70 means 70 %): this is an assumption, not yet confirmed by stage 1, which created the column. A price is for one pack: `price` euros for `purchase_quantity` of `unit` (for example 2.19 for 250 g). Units convert within mass (g, kg) and volume (ml, cl, l) only; grams are never converted to millilitres. A line without a price, or measured in another kind of unit than its price, makes the cost incomplete and no selling price is suggested (BR13). The formulas live in `app/Services/FoodCost/FoodCostCalculator.php`, with unit tests in `tests/Unit/FoodCost/`.
 
 ---
 

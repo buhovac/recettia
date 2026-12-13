@@ -8,15 +8,15 @@ L'étape 1 de Jean-Marie n'a livré que les tables et les modèles (PR #14) : pa
 
 ## Tickets ouverts
 
-| Ticket | Sujet                                        | Statut                                    |
-| ------ | -------------------------------------------- | ----------------------------------------- |
-| AN-005 | Calcul du coût matière (étape 4, base)       | en revue (PR #27)                         |
-| AN-003 | Essai : prix des ingrédients par l'IA        | essai, sur `experiment/ai-price-estimate` |
-| AN-002 | Suggestion de recette depuis un nom de plat  | idée, à valider par le groupe             |
+| Ticket | Sujet                                       | Statut                                    |
+| ------ | ------------------------------------------- | ----------------------------------------- |
+| AN-005 | Calcul du coût matière (étape 4, base)      | en revue (PR #27)                         |
+| AN-003 | Essai : prix des ingrédients par l'IA       | essai, sur `experiment/ai-price-estimate` |
+| AN-002 | Suggestion de recette depuis un nom de plat | idée, à valider par le groupe             |
 
 ## Prochaine action
 
 1. Envoyer la demande d'autorisation à Delhaize (brouillon dans le journal du 2026-12-14) par https://help.delhaize.be/s/contactsupport?language=fr.
-2. Prévenir Jean-Marie : 3 nouvelles colonnes dans `ingredients`, `target_margin` lu en pourcentage (à confirmer), toujours une nouvelle migration.
+2. Quand Jean-Marie aura lu la PR #27 : vérifier avec lui que `target_margin` vaut 70 pour 70 %, et non 0,70.
 3. Créer `experiment/invoice-to-price-list` depuis `feature/food-cost-calculator` (ou depuis `main` si la PR #27 est fusionnée), avec le ticket AN-006.
 4. Plus tard : décider si une lecture de facture compte dans le quota mensuel d'analyses.

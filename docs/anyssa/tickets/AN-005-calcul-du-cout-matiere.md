@@ -1,7 +1,7 @@
 ---
 id: AN-005
 titre: Calcul du coût matière, base commune de l'étape 4 (O1)
-statut: en revue
+statut: terminé
 branche: feature/food-cost-calculator
 créé: 2026-12-13
 mis-à-jour: 2026-12-14
@@ -25,11 +25,11 @@ mis-à-jour: 2026-12-14
 - [x] README : section des formules mise à jour.
 - [x] Pint, Larastan et tous les tests Pest passent.
 - [x] Migration essayée sur PostgreSQL 16 (les tests tournent sur SQLite).
-- [ ] PR ouverte (#27) et relue.
+- [x] PR ouverte (#27) et fusionnée.
+- [x] `target_margin` confirmé comme pourcentage par Jean-Marie, qui a créé la colonne.
 
 ## Questions ouvertes
 
-- `target_margin` est lu comme un pourcentage (70 = 70 %), comme `waste_pct` (BR06). À confirmer avec Jean-Marie, qui a créé la colonne.
 - Le schéma du README (section Data model) ne correspond plus aux tables réelles (`restaurant_id`, `aliases`, `unit_price`) : c'est à mettre à jour avec D-002, à l'étape 1.
 
 ## Journal du ticket
@@ -37,3 +37,4 @@ mis-à-jour: 2026-12-14
 - 2026-12-13 : créé ; branche créée depuis `main` (9552f1f). Calcul, migration, enum et 22 tests unitaires écrits. Les modèles `Ingredient`, `RecipeItem` et `Dish` reçoivent des `@property` (colonnes décimales lues comme des textes, comme `AiCallLog`), pour Larastan. Pint, Larastan et Pest passent (241 réussis, 9 ignorés).
 - 2026-12-13 : relecture avant commit. Corrigé : contrainte `brick/math` figée à `1.0` au lieu de `^1.0` (le `^` est mangé par `cmd` sous Windows), noms des fonctions d'aide des tests rendus uniques, apostrophe d'un libellé. Vérifications relancées : mêmes résultats.
 - 2026-12-14 : `target_margin` noté comme une supposition (README, calculateur). `php artisan migrate` sur le PostgreSQL 16.15 local : les 7 tables de l'étape 1, les 2 migrations de l'étape 2 et celle-ci passent ; les 3 colonnes sont présentes avec leurs valeurs par défaut. Le retour arrière (`down()`) n'est pas essayé.
+- 2026-12-14 : PR #27 fusionnée dans `main`. Jean-Marie confirme sur Teams : `target_margin` vaut 70 pour 70 %, divisé par 100 dans le calcul, comme le fait déjà `FoodCostCalculator`. La mention « supposition » est retirée du README et du calculateur (branche `docs/confirm-target-margin`).

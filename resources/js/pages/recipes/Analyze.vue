@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { TriangleAlert } from '@lucide/vue';
+import { Save, TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
+import DraftDishController from '@/actions/App/Http/Controllers/DraftDishController';
 import RecipeAnalysisController from '@/actions/App/Http/Controllers/RecipeAnalysisController';
 import AiDemoNotice from '@/components/AiDemoNotice.vue';
 import AlertError from '@/components/AlertError.vue';
@@ -54,6 +55,8 @@ const LOW_QUOTA = 2;
 
 const props = defineProps<{
     analysis: Analysis | null;
+    /** True while the server keeps a validated analysis that can be saved. */
+    canSaveDraft: boolean;
     maxLength: number;
     quota: Quota;
 }>();
@@ -78,6 +81,13 @@ const submit = () => {
         preserveScroll: true,
         preserveState: true,
     });
+};
+
+// Sends no recipe: the server saves the analysis it validated and kept.
+const draftForm = useForm({});
+
+const saveDraft = () => {
+    draftForm.submit(DraftDishController.store());
 };
 
 const quotaExhausted = computed(() => props.quota.remaining === 0);
@@ -277,6 +287,24 @@ const formatQuantity = (quantity: number): string =>
                         </span>
                     </li>
                 </ul>
+            </div>
+
+            <div v-if="canSaveDraft" class="flex flex-col gap-2 border-t pt-4">
+                <p class="text-sm text-muted-foreground">
+                    Rien n'est enregistré tant que vous ne cliquez pas. Le
+                    brouillon garde le texte de la recette ; vous confirmerez
+                    les allergènes plus tard.
+                </p>
+                <Button
+                    type="button"
+                    class="w-full sm:w-auto sm:self-start"
+                    :disabled="draftForm.processing"
+                    @click="saveDraft"
+                >
+                    <Spinner v-if="draftForm.processing" />
+                    <Save v-else aria-hidden="true" />
+                    Enregistrer comme brouillon
+                </Button>
             </div>
         </section>
     </div>

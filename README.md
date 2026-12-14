@@ -142,7 +142,7 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 - [x] Free-text recipe input with a length limit (5,000 characters)
 - [x] Server-side OpenRouter call returning strict JSON
 - [x] JSON validation (schema + business rules) before anything is stored
-- [ ] "Save as draft" button on the analysis result (nothing is stored without it)
+- [x] "Save as draft" button on the analysis result (nothing is stored without it)
 - [ ] "My recipes" area: drafts, validated recipes and menus
 - [ ] Draft correction, then validation once the chef has confirmed the allergens
 - [ ] Ingredient matching against the price list, unmatched ingredients flagged
@@ -493,7 +493,7 @@ The development and test budget is the course's OpenRouter key, capped at **$0.5
 
 - **Prompt injection.** Recipe text is passed as data inside a fixed prompt. The model has no tools, no database access and no ability to trigger actions. Its output is constrained to a JSON schema and validated server-side. The worst outcome of a malicious recipe is a rejected or wrong extraction, which the chef reviews before validating the dish.
 - **Data sent to OpenRouter.** Only the recipe text and the fixed prompt. No name, email, user ID or restaurant data. Purpose: ingredient and allergen extraction. Recipients: OpenRouter and the model provider it routes to. Retention: according to OpenRouter's and the provider's policies.
-- **Stored recipe text.** Today the pasted text is never stored: it and the result only pass through the session to display the next page, and the AI call log never holds it. Once "Save as draft" exists *(planned)*, the text will be stored with the dish (`recipe_text`) and deleted with the dish or the account; the privacy page must be updated in the same PR.
+- **Stored recipe text.** After a successful analysis, the pasted text and the validated result stay in the session (`pending_draft`) until the chef clicks "Save as draft" or the session expires (2 hours idle). The draft stores the text with the dish (`dishes.recipe_text`); it is deleted with the account (foreign-key cascade). The AI call log never holds it. The privacy page says so (issue #16).
 - **Provider routing (planned).** Request option `provider: { zdr: true, data_collection: "deny" }` to restrict routing to zero-data-retention endpoints that do not train on prompts. An EU-hosted provider option will be evaluated.
 - **Transfers outside the EU.** OpenRouter, Inc. is a US company, so the recipe text leaves the EU. The privacy page refers to OpenRouter's own privacy policy, which cites standard contractual clauses, and its data processing agreement; the group has signed and negotiated nothing separately (open question in `docs/fiche-legale.md`, issue #19).
 - **GDPR deletion.** A user can delete their account; dishes, recipe lines, allergens, ingredients and menus go with it (foreign-key cascades). AI call logs are kept for cost totals with `user_id` set to null. There is no automatic purge of the call log.

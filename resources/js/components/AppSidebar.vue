@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import {
+    BookOpen,
     ChefHat,
     CircleDollarSign,
     FlaskConical,
@@ -21,7 +22,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { aiProvider, aiUsage } from '@/routes/admin';
-import { analyze } from '@/routes/recipes';
+import { analyze, index as recipes } from '@/routes/recipes';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
@@ -34,6 +35,11 @@ const mainNavItems: NavItem[] = [
         title: 'Analyser une recette',
         href: analyze(),
         icon: ChefHat,
+    },
+    {
+        title: 'Mes recettes',
+        href: recipes(),
+        icon: BookOpen,
     },
 ];
 

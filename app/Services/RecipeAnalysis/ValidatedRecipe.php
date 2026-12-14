@@ -21,7 +21,24 @@ final readonly class ValidatedRecipe
     ) {}
 
     /**
-     * @return array<string, mixed>
+     * Rebuilds a recipe from toArray(), for example after a trip through the
+     * session. Only arrays this application wrote are read back here.
+     *
+     * @param  array{dish_name: string, portions: ?int, ingredients: list<array{name: string, quantity: float, unit: string, note: ?string}>, allergens: list<array{code: string, label: string, source_ingredients: list<string>}>, warnings: list<string>}  $data
+     */
+    public static function fromArray(array $data): self
+    {
+        return new self(
+            dishName: $data['dish_name'],
+            portions: $data['portions'],
+            ingredients: $data['ingredients'],
+            allergens: $data['allergens'],
+            warnings: $data['warnings'],
+        );
+    }
+
+    /**
+     * @return array{dish_name: string, portions: ?int, ingredients: list<array{name: string, quantity: float, unit: string, note: ?string}>, allergens: list<array{code: string, label: string, source_ingredients: list<string>}>, warnings: list<string>}
      */
     public function toArray(): array
     {

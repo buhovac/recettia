@@ -7,7 +7,23 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * Decimal columns are read as strings, as the decimal casts return them.
+ *
+ * @property int $id
+ * @property int $user_id
+ * @property string $name
+ * @property string|null $recipe_text
+ * @property int|null $portions
+ * @property string|null $target_margin
+ * @property string $status
+ * @property Carbon|null $allergens_confirmed_at
+ * @property bool $ai_generated
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
 #[Fillable(['user_id', 'name', 'recipe_text', 'portions', 'target_margin', 'status', 'allergens_confirmed_at', 'ai_generated'])]
 class Dish extends Model
 {

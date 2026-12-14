@@ -1,10 +1,10 @@
 ---
 id: AN-004
 titre: Rôles, interface en français et vérification responsive (étape 7, O3)
-statut: en cours
+statut: terminé
 branche: feature/french-ui-and-roles
 créé: 2026-12-07
-mis-à-jour: 2026-12-07
+mis-à-jour: 2026-12-14
 ---
 
 ## Contexte
@@ -27,4 +27,5 @@ mis-à-jour: 2026-12-07
 
 - 2026-12-07 : créé ; branche créée depuis `main` (5e81019). Plan découpé en 5 lots, validé par Anyssa.
 - 2026-12-07 : lots 1 à 3 confiés à des sous-agents (langue serveur, pages de connexion, réglages et composants), relus ; lot 4 (rôles, favicons) fait. Pages d'erreur (403, 404, 419, 429, 500, 503) traduites aussi, avec `lang="fr"`. Vérification dans le navigateur : voir `docs/anyssa/verifications/2026-12-07-etape-7-responsive.md` ; trois contrastes trop faibles corrigés. Pages vues en vrai : connexion, inscription, mot de passe oublié, confirmation du mot de passe, réglages, tableau de bord, analyse, coûts IA ; réinitialisation, défi 2FA et vérification d'e-mail relues dans le diff seulement. CI locale : Pint, Larastan, `vp check`, `types:check`, build et Pest (172 réussis, 9 ignorés) passent.
+- 2026-12-14 : fusionné dans `main` par la PR #13.
 - Restent en anglais, choix assumé : les erreurs renvoyées par la bibliothèque des clés d'accès (hors périmètre du cours).

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DishStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,11 +19,14 @@ use Illuminate\Support\Carbon;
  * @property string|null $recipe_text
  * @property int|null $portions
  * @property string|null $target_margin
- * @property string $status
+ * @property DishStatus $status
  * @property Carbon|null $allergens_confirmed_at
  * @property bool $ai_generated
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read int $recipe_items_count Only after withCount('recipeItems').
+ * @property-read int $missing_prices_count Only after withCount('recipeItems as missing_prices_count').
+ * @property-read int $allergens_count Only after withCount('allergens').
  */
 #[Fillable(['user_id', 'name', 'recipe_text', 'portions', 'target_margin', 'status', 'allergens_confirmed_at', 'ai_generated'])]
 class Dish extends Model
@@ -56,6 +60,7 @@ class Dish extends Model
     {
         return [
             'portions' => 'integer',
+            'status' => DishStatus::class,
             'target_margin' => 'decimal:2',
             'allergens_confirmed_at' => 'datetime',
             'ai_generated' => 'boolean',

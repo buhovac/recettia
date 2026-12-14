@@ -32,7 +32,7 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
             <h1>Mentions légales, confidentialité et transparence IA</h1>
             <p class="updated">
                 Dernière mise à jour&nbsp;:
-                <time datetime="2026-12-13">13 décembre 2026</time>
+                <time datetime="2026-12-14">14 décembre 2026</time>
             </p>
             <p>
                 Cette page dit qui publie recettIA, quelles données
@@ -221,18 +221,27 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                 </th>
                                 <td>
                                     Le texte de recette que vous collez, et le
-                                    résultat de l'analyse.
+                                    résultat de l'analyse. Si vous cliquez sur
+                                    «&nbsp;Enregistrer comme brouillon&nbsp;»,
+                                    le texte et le résultat (nom du plat,
+                                    ingrédients, quantités, allergènes) sont
+                                    enregistrés dans votre compte.
                                 </td>
                                 <td>Exécution du contrat</td>
                                 <td>
-                                    Le texte n'est pas conservé. Le résultat, et
-                                    le texte s'il est refusé (trop court ou trop
-                                    long), passent par votre session, stockée
-                                    dans notre base de données. Ils en sont
-                                    effacés dès l'affichage de la page suivante.
-                                    Sinon, ils restent jusqu'à l'expiration de
-                                    la session (2&nbsp;heures sans activité),
-                                    puis un nettoyage automatique les efface.
+                                    Après une analyse réussie, le texte et le
+                                    résultat restent dans votre session, stockée
+                                    dans notre base de données, pour que vous
+                                    puissiez les enregistrer. Ils en sont
+                                    effacés quand vous enregistrez le brouillon,
+                                    ou à l'expiration de la session
+                                    (2&nbsp;heures sans activité) par un
+                                    nettoyage automatique. Un texte refusé (trop
+                                    court ou trop long) suit le même chemin et
+                                    est effacé dès la page suivante. Un
+                                    brouillon enregistré, avec le texte de la
+                                    recette, est conservé jusqu'à la suppression
+                                    de votre compte.
                                 </td>
                                 <td>
                                     OpenRouter, Inc. (États-Unis) et le

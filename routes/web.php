@@ -2,12 +2,23 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DishController;
+use App\Http\Controllers\DishValidationController;
 use App\Http\Controllers\DraftDishController;
+use App\Http\Controllers\MenuSectionController;
+use App\Http\Controllers\MenuSectionDishController;
+use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\RecipeAnalysisController;
+use App\Http\Controllers\WeeklyMenuController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', WelcomeController::class)->name('home');
+
+// The public menu behind the QR code. Without the web middleware group there is
+// no session, so no cookie, and no CSRF token: the page only reads (issue #17).
+Route::get('m/{qrToken}', PublicMenuController::class)
+    ->withoutMiddleware('web')
+    ->name('menus.public');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
@@ -21,6 +32,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('recipes', [DishController::class, 'index'])->name('recipes.index');
     // Saves the last successful analysis, read from the session (BR12).
     Route::post('recipes/drafts', [DraftDishController::class, 'store'])->name('recipes.drafts.store');
+    Route::post('recipes/{dish}/validation', [DishValidationController::class, 'store'])->name('recipes.validation.store');
+
+    Route::get('menus', [WeeklyMenuController::class, 'index'])->name('menus.index');
+    Route::post('menus', [WeeklyMenuController::class, 'store'])->name('menus.store');
+    // Scoped bindings: a section must belong to the menu, a dish to the section.
+    Route::scopeBindings()->group(function () {
+        Route::get('menus/{menu}', [WeeklyMenuController::class, 'edit'])->name('menus.edit');
+        Route::put('menus/{menu}', [WeeklyMenuController::class, 'update'])->name('menus.update');
+        Route::delete('menus/{menu}', [WeeklyMenuController::class, 'destroy'])->name('menus.destroy');
+        Route::get('menus/{menu}/qr-code', [WeeklyMenuController::class, 'qrCode'])->name('menus.qr-code');
+        Route::post('menus/{menu}/sections', [MenuSectionController::class, 'store'])->name('menus.sections.store');
+        Route::delete('menus/{menu}/sections/{section}', [MenuSectionController::class, 'destroy'])->name('menus.sections.destroy');
+        Route::post('menus/{menu}/sections/{section}/dishes', [MenuSectionDishController::class, 'store'])->name('menus.sections.dishes.store');
+        Route::delete('menus/{menu}/sections/{section}/dishes/{dish}', [MenuSectionDishController::class, 'destroy'])->name('menus.sections.dishes.destroy');
+    });
 });
 
 require __DIR__.'/settings.php';

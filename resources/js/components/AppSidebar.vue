@@ -6,6 +6,7 @@ import {
     CircleDollarSign,
     FlaskConical,
     LayoutGrid,
+    QrCode,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -22,6 +23,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { aiProvider, aiUsage } from '@/routes/admin';
+import { index as menus } from '@/routes/menus';
 import { analyze, index as recipes } from '@/routes/recipes';
 import type { NavItem } from '@/types';
 
@@ -40,6 +42,11 @@ const mainNavItems: NavItem[] = [
         title: 'Mes recettes',
         href: recipes(),
         icon: BookOpen,
+    },
+    {
+        title: 'Menus',
+        href: menus(),
+        icon: QrCode,
     },
 ];
 

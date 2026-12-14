@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
+import DishValidationController from '@/actions/App/Http/Controllers/DishValidationController';
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { analyze, index } from '@/routes/recipes';
 
 type DishRow = {
@@ -13,6 +15,7 @@ type DishRow = {
     lines_count: number;
     missing_prices_count: number;
     allergens_count: number;
+    allergens: string[];
     saved_on: string;
 };
 
@@ -30,6 +33,13 @@ defineOptions({
         ],
     },
 });
+
+// BR03: the chef confirms the allergens shown just above the button.
+const validate = (dish: DishRow) => {
+    router.visit(DishValidationController.store(dish.id), {
+        preserveScroll: true,
+    });
+};
 
 const plural = (count: number, one: string, many: string): string =>
     `${count} ${count === 1 ? one : many}`;
@@ -93,6 +103,24 @@ const plural = (count: number, one: string, many: string): string =>
                     }}
                     : le coût restera incomplet tant qu'il manque un prix.
                 </p>
+                <p class="text-muted-foreground">
+                    Allergènes :
+                    {{
+                        dish.allergens.length
+                            ? dish.allergens.join(', ')
+                            : 'aucun des 14 allergènes réglementaires'
+                    }}
+                </p>
+                <div v-if="dish.status === 'draft'">
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        @click="validate(dish)"
+                    >
+                        J'ai vérifié : confirmer les allergènes
+                    </Button>
+                </div>
             </li>
         </ul>
     </div>

@@ -143,12 +143,12 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 - [x] Server-side OpenRouter call returning strict JSON
 - [x] JSON validation (schema + business rules) before anything is stored
 - [x] "Save as draft" button on the analysis result (nothing is stored without it)
-- [ ] "My recipes" area: drafts, validated recipes and menus
-- [ ] Draft correction, then validation once the chef has confirmed the allergens
-- [ ] Ingredient matching against the price list, unmatched ingredients flagged
+- [x] "My recipes" area: drafts, validated recipes and menus
+- [ ] Draft correction, then validation once the chef has confirmed the allergens (validation done; correction to do)
+- [x] Ingredient matching against the price list, unmatched ingredients flagged
 - [ ] Food cost per portion, target margin, suggested selling price
 - [ ] Technical sheet per dish
-- [ ] Public QR menu filterable by allergen, with no AI call
+- [x] Public QR menu filterable by allergen, with no AI call
 
 **O2 · Business data**
 - [ ] `Dish`, `DishAllergen`, `Ingredient`, `RecipeItem`, `MenuSection`, `WeeklyMenu` with foreign keys
@@ -249,6 +249,8 @@ Matching is deterministic and done in PHP/SQL: normalised name (lowercase, accen
 
 The public menu reads only a public menu, its sections and the validated dishes in them, with their confirmed allergen codes. Filtering by allergen is a query (or a client-side filter on already loaded data). There is no code path from the QR menu to any AI agent.
 
+The public page is `GET /m/{qr_token}` (`PublicMenuController`, Blade view `resources/views/menus/public.blade.php`). It runs without the `web` middleware group: no session, no cookie, no CSRF token, no script. A private or unknown menu answers 404. The allergen filter is a plain GET form (`?sans[]=gluten`), applied in PHP to rows already read.
+
 ### Cost metering from the `usage` field
 
 Each OpenRouter response carries a `usage` object (prompt tokens, completion tokens and cost). The logger stores these values as returned, with the model name, duration and outcome. If a response has no cost, it is computed from token counts × the configured per-token price and flagged as computed. Failed calls are logged too.
@@ -281,7 +283,7 @@ food_cost_ratio  = cost_per_portion / selling_price
 | AI SDK | Laravel AI SDK (`laravel/ai`) |
 | AI gateway | OpenRouter, called from Laravel only |
 | Model | `openai/gpt-6-luna` by default (`OPENROUTER_MODEL`), see [D-001](docs/decisions/D-001-laravel-ai-openrouter.md) |
-| QR code generation | Library TBD |
+| QR code generation | `bacon/bacon-qr-code` (SVG drawn on the server; already used by Fortify for two-factor codes) |
 | Tests | Pest 5; `Agent::fake()` for model calls; simulated provider scenarios (O5) |
 | Lint / format / types | Laravel Pint, Larastan, `vp check` (lint + format), vue-tsc |
 | CI | GitHub Actions |

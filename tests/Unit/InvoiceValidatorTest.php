@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\InvoiceAnalysis\InvalidInvoiceAnalysis;
+use App\Services\InvoiceAnalysis\InvoiceSource;
 use App\Services\InvoiceAnalysis\InvoiceValidator;
 
 const INVOICE_PASTED_TEXT = <<<'TEXT'
@@ -313,4 +314,152 @@ test('unexpected top-level fields become a warning', function () {
     expect($invoice->lines)->toHaveCount(4)
         ->and($invoice->warnings)->toHaveCount(1)
         ->and($invoice->warnings[0])->toContain('total');
+});
+
+/**
+ * A payload as the model would read it from a photo: no pasted text exists, so
+ * the only text the code has is the raw_text of each line.
+ */
+function fileModeInvoicePayload(array $lineChanges = []): array
+{
+    return validInvoicePayload(['lines' => [
+        array_replace(
+            ['name' => 'Beurre doux', 'pack_quantity' => 250, 'unit' => 'g', 'unit_price' => 2.19, 'raw_text' => 'Beurre doux 250 g 2,19 €'],
+            $lineChanges,
+        ),
+        ['name' => 'Farine T55', 'pack_quantity' => 1, 'unit' => 'kg', 'unit_price' => 1.05, 'raw_text' => 'Farine T55 sac 1 kg     1.05'],
+    ]]);
+}
+
+test('a pasted text gives the text source and a file gives the file source', function () {
+    $fromText = (new InvoiceValidator)->validate(validInvoicePayload(), INVOICE_PASTED_TEXT);
+    $fromFile = (new InvoiceValidator)->validate(fileModeInvoicePayload(), null);
+
+    expect($fromText->source)->toBe(InvoiceSource::Text)
+        ->and($fromText->toArray()['source'])->toBe('text')
+        ->and($fromFile->source)->toBe(InvoiceSource::File)
+        ->and($fromFile->toArray()['source'])->toBe('file');
+});
+
+test('with a file, lines are accepted without any pasted text to compare with', function () {
+    $invoice = (new InvoiceValidator)->validate(fileModeInvoicePayload(), null);
+
+    expect($invoice->lines)->toHaveCount(2)
+        ->and($invoice->warnings)->toBe([])
+        ->and($invoice->lines[0])->toBe([
+            'name' => 'Beurre doux',
+            'pack_quantity' => '250',
+            'unit' => 'g',
+            'unit_price' => '2.19',
+            'raw_text' => 'Beurre doux 250 g 2,19 €',
+        ])
+        ->and($invoice->supplier)->toBe('Grossiste Dupont')
+        ->and($invoice->invoiceDate)->toBe('2026-12-10');
+});
+
+test('a line whose text is not in the pasted text is dropped, but kept for a file', function () {
+    $payload = fileModeInvoicePayload(['raw_text' => 'Beurre demi-sel 250 g 2,19 €']);
+
+    $fromText = (new InvoiceValidator)->validate($payload, INVOICE_PASTED_TEXT);
+    $fromFile = (new InvoiceValidator)->validate($payload, null);
+
+    expect(array_column($fromText->lines, 'name'))->toBe(['Farine T55'])
+        ->and($fromText->warnings[0])->toContain("n'a pas été retrouvé")
+        ->and(array_column($fromFile->lines, 'name'))->toBe(['Beurre doux', 'Farine T55'])
+        ->and($fromFile->warnings)->toBe([]);
+});
+
+test('with a file, a price that is not in its own line text drops the line with a warning (BR07)', function () {
+    $invoice = (new InvoiceValidator)->validate(fileModeInvoicePayload(['unit_price' => 9.99]), null);
+
+    expect(array_column($invoice->lines, 'name'))->toBe(['Farine T55'])
+        ->and($invoice->warnings)->toHaveCount(1)
+        ->and($invoice->warnings[0])->toContain('« Beurre doux »')
+        ->and($invoice->warnings[0])->toContain('9,99 €')
+        ->and($invoice->warnings[0])->toContain('écartée')
+        ->and($invoice->source)->toBe(InvoiceSource::File);
+});
+
+test('with a file, the price formats of the line text are read as for a pasted text', function (string $rawText, int|float $price, bool $kept) {
+    $payload = validInvoicePayload(['lines' => [
+        ['name' => 'Produit', 'pack_quantity' => 1, 'unit' => 'kg', 'unit_price' => $price, 'raw_text' => $rawText],
+        ['name' => 'Farine T55', 'pack_quantity' => 1, 'unit' => 'kg', 'unit_price' => 1.05, 'raw_text' => 'Farine T55 sac 1 kg 1,05'],
+    ]]);
+
+    $names = array_column((new InvoiceValidator)->validate($payload, null)->lines, 'name');
+
+    expect(in_array('Produit', $names, true))->toBe($kept);
+})->with([
+    'comma' => ['Beurre 250 g 2,19', 2.19, true],
+    'thousands space' => ['Cuve 1 250,00 €', 1250, true],
+    'only part of another number' => ['Beurre 250 g 12,19', 2.19, false],
+    'a date, not a price' => ['Beurre 250 g 10.12.2026', 10.12, false],
+    'decimal point out by a factor 100' => ['Beurre 250 g 2,19', 219, false],
+]);
+
+test('with a file, an empty or missing line text drops the line with a warning', function (mixed $rawText) {
+    $invoice = (new InvoiceValidator)->validate(fileModeInvoicePayload(['raw_text' => $rawText]), null);
+
+    expect(array_column($invoice->lines, 'name'))->toBe(['Farine T55'])
+        ->and($invoice->warnings)->toHaveCount(1)
+        ->and($invoice->warnings[0])->toContain('« Beurre doux »');
+})->with([
+    'empty' => [''],
+    'spaces only' => ['   '],
+    'null' => [null],
+    'not a string' => [250],
+]);
+
+test('with a file, the blocking rules still reject the whole response', function (array $lineChanges, string $expectedError) {
+    try {
+        (new InvoiceValidator)->validate(fileModeInvoicePayload($lineChanges), null);
+        $this->fail('The answer should have been rejected.');
+    } catch (InvalidInvoiceAnalysis $exception) {
+        expect($exception->errors)->toContain($expectedError);
+    }
+})->with([
+    'zero pack (BR05)' => [['pack_quantity' => 0], 'lines.0.pack_quantity must be a number > 0'],
+    'negative pack' => [['pack_quantity' => -250], 'lines.0.pack_quantity must be a number > 0'],
+    'unknown unit' => [['unit' => 'cup'], 'lines.0.unit not allowed'],
+    'zero price' => [['unit_price' => 0], 'lines.0.unit_price must be a number > 0'],
+    'price as text' => [['unit_price' => '2,19'], 'lines.0.unit_price must be a number > 0'],
+    'missing name' => [['name' => '  '], 'lines.0.name missing'],
+]);
+
+test('with a file, the schema, the line maximum and the no-line rule still apply', function () {
+    $errorsFor = function (array $payload): array {
+        try {
+            (new InvoiceValidator)->validate($payload, null);
+        } catch (InvalidInvoiceAnalysis $exception) {
+            return $exception->errors;
+        }
+
+        return [];
+    };
+
+    $line = fileModeInvoicePayload()['lines'][0];
+
+    expect($errorsFor(validInvoicePayload(['schema_version' => 2])))->toContain('schema_version missing or not supported')
+        ->and($errorsFor(validInvoicePayload(['lines' => array_fill(0, 101, $line)])))->toBe(['lines has more than 100 items'])
+        ->and($errorsFor(validInvoicePayload(['lines' => []])))->toBe([InvalidInvoiceAnalysis::NO_LINES])
+        // Every line dropped because its price is not in its own text: nothing usable is left.
+        ->and($errorsFor(validInvoicePayload(['lines' => [array_replace($line, ['unit_price' => 7.77])]])))->toBe([InvalidInvoiceAnalysis::NO_LINES]);
+
+    $hundred = (new InvoiceValidator)->validate(validInvoicePayload(['lines' => array_fill(0, 100, $line)]), null);
+
+    expect($hundred->lines)->toHaveCount(100);
+});
+
+test('with a file, a price with more than two decimals is rounded with a warning and a price below one cent is dropped', function () {
+    $payload = validInvoicePayload(['lines' => [
+        ['name' => 'Sucre', 'pack_quantity' => 1, 'unit' => 'kg', 'unit_price' => 1.255, 'raw_text' => 'Sucre 1 kg 1,255'],
+        ['name' => 'Poivre', 'pack_quantity' => 1, 'unit' => 'g', 'unit_price' => 0.004, 'raw_text' => 'Poivre 1 g 0,004'],
+    ]]);
+
+    $invoice = (new InvoiceValidator)->validate($payload, null);
+
+    expect(array_column($invoice->lines, 'unit_price'))->toBe(['1.26'])
+        ->and($invoice->warnings)->toHaveCount(2)
+        ->and($invoice->warnings[0])->toContain('arrondi')
+        ->and($invoice->warnings[1])->toContain('« Poivre »');
 });

@@ -9,8 +9,12 @@ use App\Models\Ingredient;
 use App\Models\User;
 use App\Services\InvoiceAnalysis\InvoiceAnalyzer;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 
@@ -461,4 +465,368 @@ test('a second save of the same lines changes nothing but the counts', function 
         ->assertInertiaFlash('toast.message', '1 prix enregistré dans votre liste (1 mis à jour).');
 
     expect(Ingredient::count())->toBe(1);
+});
+
+// ---------------------------------------------------------------------------
+// A file (photo or PDF) instead of a pasted text.
+// ---------------------------------------------------------------------------
+
+const SCREEN_FILE_PDF = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+
+const SCREEN_FILE_UNSUPPORTED = 'Format non pris en charge : envoyez un fichier JPG, PNG ou PDF.';
+
+afterEach(function () {
+    array_map('unlink', glob(sys_get_temp_dir().DIRECTORY_SEPARATOR.'screen-invoice-*') ?: []);
+});
+
+/**
+ * An upload backed by a real temporary file, so that the server reads the real
+ * content: a fake upload gets its type from its name, which proves nothing.
+ */
+function screenRealUpload(string $content, string $name, string $announcedType = 'image/jpeg', int $error = UPLOAD_ERR_OK): UploadedFile
+{
+    $path = tempnam(sys_get_temp_dir(), 'screen-invoice-');
+    file_put_contents($path, $content);
+
+    return new UploadedFile($path, $name, $announcedType, $error, true);
+}
+
+/**
+ * A real file of exactly this many bytes, a PDF by its content.
+ */
+function screenPdfOfBytes(int $bytes): UploadedFile
+{
+    $header = "%PDF-1.4\n";
+
+    return UploadedFile::fake()->createWithContent('facture.pdf', $header.str_repeat(' ', $bytes - strlen($header)));
+}
+
+function screenMegabytesLabel(int $kilobytes): string
+{
+    $tenths = intdiv($kilobytes * 10, 1024);
+
+    return $tenths % 10 === 0 ? (string) intdiv($tenths, 10) : number_format($tenths / 10, 1, ',', '');
+}
+
+test('the invoice page tells the screen the biggest file it accepts', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('invoices.analyze'))
+        ->assertInertia(fn ($page) => $page
+            ->where('maxFileKb', InvoiceAnalyzer::maxFileKb())
+            ->where('maxFileKb', fn (int $kb) => $kb > 0 && $kb <= 5120));
+});
+
+test('guests cannot send an invoice file', function () {
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+
+    $this->post(route('invoices.analyze.store'), ['invoice_file' => UploadedFile::fake()->image('facture.jpg')])
+        ->assertRedirect(route('login'));
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+});
+
+test('a JPG, a PNG or a PDF is read and the lines come back marked as read from a file', function (string $name, callable $makeFile, string $mime) {
+    InvoiceExtractionAgent::fake([screenModelAnswer()])->preventStrayPrompts();
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->followingRedirects()
+        ->post(route('invoices.analyze.store'), ['invoice_file' => $makeFile($name)])
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('invoices/Analyze')
+            ->where('analysis.outcome', 'success')
+            ->where('analysis.error', null)
+            ->where('analysis.invoice.source', 'file')
+            ->where('analysis.invoice.supplier', 'Grossiste Dupont')
+            ->has('analysis.invoice.lines', 2)
+            ->where('analysis.invoice.lines.0.name', 'Beurre doux')
+            ->where('analysis.invoice.lines.0.unit_price', '2.19')
+            ->where('analysis.invoice.warnings', []));
+
+    // One attachment, of the type found in the file, and a prompt without the file name.
+    InvoiceExtractionAgent::assertPrompted(fn ($prompt) => $prompt->attachments->count() === 1
+        && $prompt->attachments->first()->mimeType() === $mime
+        && $prompt->prompt === 'Extract the purchase lines from the attached invoice.');
+
+    $log = AiCallLog::sole();
+    expect($log->user_id)->toBe($user->id)
+        ->and($log->feature)->toBe('invoice_extraction')
+        ->and($log->outcome)->toBe(AiCallOutcome::Success)
+        ->and($log->error)->toBeNull()
+        ->and(json_encode($log->getAttributes()))->not->toContain('Dupont')->not->toContain('Beurre');
+
+    // Reading writes nothing to the price list: the chef has not ticked anything.
+    expect(Ingredient::count())->toBe(0);
+})->with([
+    'jpg' => ['facture-dupont.jpg', fn (string $name) => UploadedFile::fake()->image($name, 40, 30), 'image/jpeg'],
+    'jpeg' => ['facture-dupont.jpeg', fn (string $name) => UploadedFile::fake()->image($name, 40, 30), 'image/jpeg'],
+    'png' => ['facture-dupont.png', fn (string $name) => UploadedFile::fake()->image($name, 40, 30), 'image/png'],
+    'pdf' => ['facture-dupont.pdf', fn (string $name) => UploadedFile::fake()->createWithContent($name, SCREEN_FILE_PDF), 'application/pdf'],
+]);
+
+test('a PDF whose name says JPG is read as a PDF: the content decides', function () {
+    InvoiceExtractionAgent::fake([screenModelAnswer()])->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_file' => screenRealUpload(SCREEN_FILE_PDF, 'facture.jpg', 'image/jpeg')])
+        ->assertSessionHasNoErrors();
+
+    InvoiceExtractionAgent::assertPrompted(fn ($prompt) => $prompt->attachments->first()->mimeType() === 'application/pdf');
+});
+
+test('a file that is not a photo or a PDF is refused whatever its name and announced type', function (string $content, string $name, string $announcedType) {
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_file' => screenRealUpload($content, $name, $announcedType)])
+        ->assertSessionHasErrors(['invoice_file' => SCREEN_FILE_UNSUPPORTED]);
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+    expect(AiCallLog::count())->toBe(0);
+})->with([
+    'text renamed .jpg' => ["Beurre doux 250 g 2,19\nFarine 1 kg 1,05\n", 'facture.jpg', 'image/jpeg'],
+    'text renamed .pdf' => ["Beurre doux 250 g 2,19\n", 'facture.pdf', 'application/pdf'],
+    'Windows program renamed .jpg' => ["MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xFF\xFF\x00\x00".str_repeat("\x00", 200), 'facture.jpg', 'image/jpeg'],
+    'PHP script renamed .png' => ['<?php echo shell_exec($_GET["c"]);', 'facture.png', 'image/png'],
+    'SVG renamed .png' => ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'facture.png', 'image/png'],
+    'a real .txt' => ["Beurre doux 250 g 2,19\n", 'facture.txt', 'text/plain'],
+    'a real .exe' => ["MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xFF\xFF\x00\x00".str_repeat("\x00", 200), 'setup.exe', 'application/x-msdownload'],
+    'an empty file' => ['', 'facture.pdf', 'application/pdf'],
+]);
+
+test('a GIF is not accepted: only JPG, PNG and PDF', function () {
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_file' => screenRealUpload('GIF89a'.str_repeat("\x00", 60), 'facture.gif', 'image/gif')])
+        ->assertSessionHasErrors(['invoice_file' => SCREEN_FILE_UNSUPPORTED]);
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+});
+
+test('a file exactly at the size limit is accepted and one byte more is refused', function () {
+    InvoiceExtractionAgent::fake([screenModelAnswer()])->preventStrayPrompts();
+    $limit = InvoiceAnalyzer::maxFileKb() * 1024;
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->post(route('invoices.analyze.store'), ['invoice_file' => screenPdfOfBytes($limit)])
+        ->assertSessionHasNoErrors();
+
+    InvoiceExtractionAgent::assertPromptedTimes(1);
+
+    $this->actingAs($user)
+        ->post(route('invoices.analyze.store'), ['invoice_file' => screenPdfOfBytes($limit + 1)])
+        ->assertSessionHasErrors(['invoice_file' => 'Le fichier est trop gros : '.screenMegabytesLabel(InvoiceAnalyzer::maxFileKb()).' Mo au maximum.']);
+
+    InvoiceExtractionAgent::assertPromptedTimes(1);
+    expect(AiCallLog::count())->toBe(1);
+});
+
+test('a file too big is refused with the biggest size in the message, before any model call', function () {
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_file' => UploadedFile::fake()->create('facture.pdf', InvoiceAnalyzer::maxFileKb() + 1, 'application/pdf')])
+        ->assertSessionHasErrors(['invoice_file' => 'Le fichier est trop gros : '.screenMegabytesLabel(InvoiceAnalyzer::maxFileKb()).' Mo au maximum.']);
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+    expect(AiCallLog::count())->toBe(0);
+});
+
+test('a failed upload, for example above the PHP limit, gets its own message with the limit', function (int $phpError) {
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+    $upload = screenRealUpload(SCREEN_FILE_PDF, 'facture.pdf', 'application/pdf', $phpError);
+    $limit = screenMegabytesLabel(InvoiceAnalyzer::maxFileKb());
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_file' => $upload])
+        ->assertSessionHasErrors(['invoice_file' => "L'envoi du fichier a échoué. Il est peut-être plus gros que la limite de {$limit} Mo : choisissez un fichier plus léger, ou réessayez."]);
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+    expect(AiCallLog::count())->toBe(0);
+})->with([
+    'above upload_max_filesize' => [UPLOAD_ERR_INI_SIZE],
+    'above the form limit' => [UPLOAD_ERR_FORM_SIZE],
+    'partly uploaded' => [UPLOAD_ERR_PARTIAL],
+]);
+
+test('the text and a file together are refused, and so is neither', function (array $payload, array $expectedErrors) {
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), $payload)
+        ->assertSessionHasErrors($expectedErrors);
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+    expect(AiCallLog::count())->toBe(0);
+})->with([
+    'both' => [
+        ['invoice_text' => SCREEN_INVOICE_TEXT, 'invoice_file' => UploadedFile::fake()->image('facture.jpg')],
+        ['invoice_text' => 'Envoyez le texte de la facture ou un fichier, pas les deux à la fois.', 'invoice_file' => 'Envoyez le texte de la facture ou un fichier, pas les deux à la fois.'],
+    ],
+    'neither' => [
+        [],
+        ['invoice_text' => 'Collez le texte de votre facture.', 'invoice_file' => 'Choisissez un fichier à envoyer.'],
+    ],
+    'an empty text and no file' => [
+        ['invoice_text' => '   '],
+        ['invoice_text' => 'Collez le texte de votre facture.', 'invoice_file' => 'Choisissez un fichier à envoyer.'],
+    ],
+]);
+
+test('an empty text beside a file does not count as a second invoice', function () {
+    InvoiceExtractionAgent::fake([screenModelAnswer()])->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_text' => '', 'invoice_file' => UploadedFile::fake()->image('facture.png')])
+        ->assertSessionHasNoErrors();
+
+    InvoiceExtractionAgent::assertPromptedTimes(1);
+});
+
+test('only one file is accepted per request', function () {
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_file' => [UploadedFile::fake()->image('a.jpg'), UploadedFile::fake()->image('b.jpg')]])
+        ->assertSessionHasErrors(['invoice_file' => SCREEN_FILE_UNSUPPORTED]);
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+});
+
+test('a file sent as plain text is refused', function () {
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_file' => 'facture.jpg'])
+        ->assertSessionHasErrors(['invoice_file' => SCREEN_FILE_UNSUPPORTED]);
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+});
+
+test('a provider failure on a file says the file is still selected, not the text', function (Throwable $exception, AiCallOutcome $expected) {
+    InvoiceExtractionAgent::fake(fn () => throw $exception)->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->followingRedirects()
+        ->post(route('invoices.analyze.store'), ['invoice_file' => UploadedFile::fake()->image('facture.jpg')])
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('analysis.outcome', $expected->value)
+            ->where('analysis.invoice', null)
+            ->where('analysis.error', fn (string $message) => str_contains($message, 'Votre fichier est toujours sélectionné') && ! str_contains($message, 'texte')));
+
+    expect(AiCallLog::sole()->outcome)->toBe($expected);
+})->with([
+    'timeout' => [
+        fn () => ProviderConnectionException::forProvider('openrouter', 28, new ConnectionException('cURL error 28: Operation timed out')),
+        AiCallOutcome::Timeout,
+    ],
+    'connection refused' => [
+        fn () => ProviderConnectionException::forProvider('openrouter', 7, new ConnectionException('cURL error 7: Failed to connect')),
+        AiCallOutcome::ProviderDown,
+    ],
+    'rate limited' => [
+        fn () => RateLimitedException::forProvider('openrouter', 429),
+        AiCallOutcome::RateLimited,
+    ],
+]);
+
+test('a file with no readable line says so in its own words', function () {
+    InvoiceExtractionAgent::fake([['schema_version' => 1, 'supplier' => null, 'invoice_date' => null, 'lines' => []]])->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->followingRedirects()
+        ->post(route('invoices.analyze.store'), ['invoice_file' => UploadedFile::fake()->image('facture.jpg')])
+        ->assertInertia(fn ($page) => $page
+            ->where('analysis.outcome', 'no_ingredients')
+            ->where('analysis.error', "Aucune ligne d'achat lisible dans ce document. Vérifiez que la photo est nette et que les lignes de produits sont visibles."));
+});
+
+test('an exhausted quota blocks a file and says so', function () {
+    config(['services.openrouter.quota_monthly' => 1]);
+    InvoiceExtractionAgent::fake()->preventStrayPrompts();
+    $user = User::factory()->create();
+    AiCallLog::factory()->create(['user_id' => $user->id, 'outcome' => AiCallOutcome::Success]);
+
+    $this->actingAs($user)
+        ->followingRedirects()
+        ->post(route('invoices.analyze.store'), ['invoice_file' => UploadedFile::fake()->image('facture.jpg')])
+        ->assertInertia(fn ($page) => $page
+            ->where('analysis.outcome', 'quota_exceeded')
+            ->where('analysis.error', fn (string $message) => str_ends_with($message, 'Votre fichier est toujours sélectionné.'))
+            ->where('quota.remaining', 0));
+
+    InvoiceExtractionAgent::assertNeverPrompted();
+});
+
+test('the file is not kept anywhere: no disk, no session, no old input', function () {
+    Storage::fake('local');
+    Storage::fake('public');
+    InvoiceExtractionAgent::fake([screenModelAnswer()])->preventStrayPrompts();
+    $before = collect(File::allFiles(storage_path('app')))->map->getPathname()->sort()->values()->all();
+    $upload = UploadedFile::fake()->createWithContent('Facture-Dupont-48213.pdf', SCREEN_FILE_PDF);
+
+    $this->actingAs(User::factory()->create())
+        ->post(route('invoices.analyze.store'), ['invoice_file' => $upload])
+        ->assertRedirect(route('invoices.analyze'));
+
+    $flashed = json_encode(session()->all());
+    expect($flashed)->not->toContain('Facture-Dupont')
+        ->and($flashed)->not->toContain('48213')
+        ->and($flashed)->not->toContain(base64_encode(SCREEN_FILE_PDF))
+        ->and($flashed)->not->toContain('%PDF')
+        ->and(Storage::disk('local')->allFiles())->toBe([])
+        ->and(Storage::disk('public')->allFiles())->toBe([])
+        ->and(collect(File::allFiles(storage_path('app')))->map->getPathname()->sort()->values()->all())->toBe($before);
+
+    // The refused file is not flashed back as old input either.
+    $this->post(route('invoices.analyze.store'), ['invoice_file' => UploadedFile::fake()->createWithContent('Facture-Dupont-48213.txt', 'Beurre 2,19')])
+        ->assertSessionHasErrors('invoice_file');
+
+    expect(json_encode(session()->all()))->not->toContain('Facture-Dupont')->not->toContain('48213')->not->toContain('Beurre 2,19');
+});
+
+test('the lines read from a file are saved like the lines read from a text', function () {
+    InvoiceExtractionAgent::fake([screenModelAnswer()])->preventStrayPrompts();
+    $user = User::factory()->create();
+
+    $analysis = null;
+    $this->actingAs($user)
+        ->followingRedirects()
+        ->post(route('invoices.analyze.store'), ['invoice_file' => UploadedFile::fake()->image('facture.jpg')])
+        ->assertInertia(function ($page) use (&$analysis) {
+            $analysis = $page->toArray()['props']['analysis'];
+
+            return $page->where('analysis.invoice.source', 'file');
+        });
+
+    // The chef ticks only the first line, as the page does after comparing it with the document.
+    $line = $analysis['invoice']['lines'][0];
+
+    $this->post(route('invoices.prices.store'), [
+        'supplier' => $analysis['invoice']['supplier'],
+        'invoice_date' => $analysis['invoice']['invoice_date'],
+        'lines' => [Arr::only($line, ['name', 'pack_quantity', 'unit', 'unit_price'])],
+    ])
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('toast.message', '1 prix enregistré dans votre liste (1 créé).');
+
+    $ingredient = Ingredient::sole();
+    expect($ingredient->name)->toBe('Beurre doux')
+        ->and($ingredient->price)->toBe('2.19')
+        ->and($ingredient->price_source)->toBe(PriceSource::Invoice);
+});
+
+test('a pasted text still gives the text source', function () {
+    InvoiceExtractionAgent::fake([screenModelAnswer()])->preventStrayPrompts();
+
+    $this->actingAs(User::factory()->create())
+        ->followingRedirects()
+        ->post(route('invoices.analyze.store'), ['invoice_text' => SCREEN_INVOICE_TEXT])
+        ->assertInertia(fn ($page) => $page->where('analysis.invoice.source', 'text'));
+
+    InvoiceExtractionAgent::assertPrompted(fn ($prompt) => $prompt->prompt === SCREEN_INVOICE_TEXT && $prompt->attachments->isEmpty());
 });

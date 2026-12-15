@@ -14,6 +14,11 @@ use Brick\Math\RoundingMode;
  * Model output is untrusted input. An error rejects the whole response. The
  * BR07 check drops one line, with a warning: a line whose text is not in the
  * pasted text, or whose price is not in its own text, may have been invented.
+ *
+ * With no pasted text (an image or a PDF) the code has no document to compare
+ * with: the line is no longer looked up in it, but the price must still be a
+ * number of the line text the model returns. The page then tells the chef that
+ * nothing could be confirmed by the code.
  */
 class InvoiceValidator
 {
@@ -27,10 +32,11 @@ class InvoiceValidator
 
     /**
      * @param  array<mixed>  $data
+     * @param  string|null  $pastedText  The text the chef pasted, or null when the invoice is a file.
      *
      * @throws InvalidInvoiceAnalysis
      */
-    public function validate(array $data, string $pastedText): ValidatedInvoice
+    public function validate(array $data, ?string $pastedText): ValidatedInvoice
     {
         $errors = [];
         $warnings = [];
@@ -58,6 +64,7 @@ class InvoiceValidator
             invoiceDate: $invoiceDate,
             lines: $lines,
             warnings: $warnings,
+            source: $pastedText === null ? InvoiceSource::File : InvoiceSource::Text,
         );
     }
 
@@ -95,7 +102,7 @@ class InvoiceValidator
      * @param  list<string>  $warnings
      * @return list<array{name: string, pack_quantity: string, unit: string, unit_price: string, raw_text: string}>
      */
-    private function validateLines(mixed $items, string $pastedText, array &$errors, array &$warnings): array
+    private function validateLines(mixed $items, ?string $pastedText, array &$errors, array &$warnings): array
     {
         if (! is_array($items)) {
             $errors[] = 'lines missing or not a list';
@@ -110,7 +117,7 @@ class InvoiceValidator
         }
 
         $errorsBefore = count($errors);
-        $normalisedText = $this->normalise($pastedText);
+        $normalisedText = $pastedText === null ? null : $this->normalise($pastedText);
         $lines = [];
 
         foreach (array_values($items) as $index => $item) {
@@ -150,7 +157,8 @@ class InvoiceValidator
             $rawText = is_string($item['raw_text'] ?? null) ? trim($item['raw_text']) : '';
             $normalisedRaw = $this->normalise($rawText);
 
-            if ($normalisedRaw === '' || ! str_contains($normalisedText, $normalisedRaw)) {
+            // For a file there is no pasted text: an empty line text is caught by the price check below.
+            if ($normalisedText !== null && ($normalisedRaw === '' || ! str_contains($normalisedText, $normalisedRaw))) {
                 $warnings[] = "Ligne « {$name} » écartée : son texte n'a pas été retrouvé dans la facture collée.";
 
                 continue;

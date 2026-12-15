@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { Save, TriangleAlert } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { ExternalLink, FileText, Save, TriangleAlert, X } from '@lucide/vue';
+import { useMediaQuery } from '@vueuse/core';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InvoiceAnalysisController from '@/actions/App/Http/Controllers/InvoiceAnalysisController';
 import AlertError from '@/components/AlertError.vue';
 import Heading from '@/components/Heading.vue';
@@ -14,6 +15,9 @@ import { Spinner } from '@/components/ui/spinner';
 import { analyze } from '@/routes/invoices';
 
 type Unit = 'g' | 'kg' | 'ml' | 'cl' | 'l' | 'piece';
+
+/** How the invoice reached the server: the text the chef pasted, or a file. */
+type Source = 'text' | 'file';
 
 type InvoiceLine = {
     name: string;
@@ -31,6 +35,7 @@ type Analysis = {
         invoice_date: string | null;
         lines: InvoiceLine[];
         warnings: string[];
+        source: Source;
     } | null;
 };
 
@@ -45,10 +50,30 @@ type Quota = {
     resets_on: string;
 };
 
-/** A line as the chef sees it: editable, and ticked by default. */
+/**
+ * A line as the chef sees it: editable. Ticked by default for a pasted text,
+ * unticked for a file: the code could not check the price, the chef must.
+ */
 type EditableLine = InvoiceLine & { selected: boolean };
 
+/** The document the lines were read from, shown beside them. */
+type ReadDocument = {
+    url: string;
+    name: string;
+    kind: 'image' | 'pdf';
+};
+
 const LOW_QUOTA = 2;
+
+// What the server accepts too: it reads the content of the file, not its name.
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
+const ACCEPTED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'pdf'];
+const FILE_ACCEPT = '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf';
+
+// The same wording as the server, so the chef reads one message whoever finds the problem.
+const UNSUPPORTED_MESSAGE =
+    'Format non pris en charge : envoyez un fichier JPG, PNG ou PDF.';
+const NO_FILE_MESSAGE = 'Choisissez un fichier à envoyer.';
 
 const units: { value: Unit; label: string }[] = [
     { value: 'g', label: 'g' },
@@ -59,9 +84,16 @@ const units: { value: Unit; label: string }[] = [
     { value: 'piece', label: 'pièce(s)' },
 ];
 
+const modes: { value: Source; label: string }[] = [
+    { value: 'text', label: 'Coller le texte' },
+    { value: 'file', label: 'Envoyer un fichier' },
+];
+
 const props = defineProps<{
     analysis: Analysis | null;
     maxLength: number;
+    /** Biggest file in kilobytes: 5 MB, or less when PHP accepts less. */
+    maxFileKb: number;
     quota: Quota;
 }>();
 
@@ -76,16 +108,119 @@ defineOptions({
     },
 });
 
+const mode = ref<Source>('text');
+
 const form = useForm({
     invoice_text: '',
+    invoice_file: null as File | null,
 });
 
-const submit = () => {
-    form.submit(InvoiceAnalysisController.store(), {
-        preserveScroll: true,
-        preserveState: true,
-    });
+// Only the field of the chosen mode goes to the server: it refuses both at once.
+form.transform((data) =>
+    mode.value === 'file'
+        ? { invoice_file: data.invoice_file }
+        : { invoice_text: data.invoice_text },
+);
+
+watch(mode, () => form.clearErrors());
+
+const fileInput = ref<HTMLInputElement | null>(null);
+
+// The file sent with the last request: the document the lines come from, even
+// if the chef picks another file before the answer arrives.
+let submittedFile: File | null = null;
+
+const isPdf = (file: File): boolean =>
+    file.type === 'application/pdf' ||
+    (file.type === '' && file.name.toLowerCase().endsWith('.pdf'));
+
+const maxFileLabel = computed(() => {
+    // Rounded down to one decimal, like the server.
+    const tenths = Math.floor((props.maxFileKb * 10) / 1024);
+
+    return (tenths / 10).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+});
+
+const formatSize = (bytes: number): string =>
+    bytes < 1024 * 1024
+        ? `${Math.max(1, Math.round(bytes / 1024))} Ko`
+        : `${(bytes / (1024 * 1024)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`;
+
+/** Same checks as the server, before the file leaves the browser. Null when fine. */
+const fileProblem = (file: File): string | null => {
+    const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+    const typeIsKnown =
+        ACCEPTED_TYPES.includes(file.type) ||
+        (file.type === '' && ACCEPTED_EXTENSIONS.includes(extension));
+
+    if (!typeIsKnown) {
+        return UNSUPPORTED_MESSAGE;
+    }
+
+    if (file.size > props.maxFileKb * 1024) {
+        return `Le fichier est trop gros : ${maxFileLabel.value} Mo au maximum.`;
+    }
+
+    return null;
 };
+
+const clearFileInput = () => {
+    if (fileInput.value) {
+        fileInput.value.value = '';
+    }
+};
+
+const onFileChange = (event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+
+    form.clearErrors('invoice_file');
+    form.invoice_file = null;
+
+    if (file === null) {
+        return;
+    }
+
+    const problem = fileProblem(file);
+
+    if (problem !== null) {
+        form.setError('invoice_file', problem);
+        clearFileInput();
+
+        return;
+    }
+
+    form.invoice_file = file;
+};
+
+const removeFile = () => {
+    form.invoice_file = null;
+    form.clearErrors('invoice_file');
+    clearFileInput();
+    fileInput.value?.focus();
+};
+
+// The document beside the lines is shown from the browser's own copy of the
+// file: nothing more is sent. The address is freed as soon as it is replaced
+// and when the page is left, so the file does not stay in memory.
+const readDocument = ref<ReadDocument | null>(null);
+
+const showReadDocument = (file: File | null) => {
+    if (readDocument.value) {
+        URL.revokeObjectURL(readDocument.value.url);
+    }
+
+    readDocument.value =
+        file === null
+            ? null
+            : {
+                  url: URL.createObjectURL(file),
+                  name: file.name,
+                  kind: isPdf(file) ? 'pdf' : 'image',
+              };
+};
+
+onBeforeUnmount(() => showReadDocument(null));
 
 // The prices are shown with a comma, the way a French invoice writes them.
 const toDisplay = (value: string): string => value.replace('.', ',');
@@ -120,43 +255,95 @@ saveForm.transform((data) => ({
 
 const warnings = ref<string[]>([]);
 
-// Each new analysis replaces the table. After saving, the server redirects
-// with no analysis: the table stays as the chef left it.
-watch(
-    () => props.analysis,
-    (analysis) => {
-        if (analysis === null) {
+// Where the lines on screen come from, which may differ from the chosen mode.
+const resultSource = ref<Source>('text');
+
+// Each new analysis replaces the table, even one identical to the last: it
+// is applied when the request succeeds, not when the props change (Inertia
+// keeps the props it already has when the answer is the same, and the chef
+// would keep the old document beside the new lines). After saving, the
+// server redirects with no analysis: the table stays as the chef left it.
+const applyAnalysis = (analysis: Analysis | null) => {
+    if (analysis === null) {
+        return;
+    }
+
+    const invoice = analysis.invoice;
+    const source = invoice?.source ?? 'text';
+
+    saveForm.clearErrors();
+    saveForm.supplier = invoice?.supplier ?? '';
+    saveForm.invoice_date = invoice?.invoice_date ?? '';
+    saveForm.lines = (invoice?.lines ?? []).map((line) => ({
+        ...line,
+        pack_quantity: toDisplay(line.pack_quantity),
+        unit_price: toDisplay(line.unit_price),
+        // A price read on a file is never confirmed by the code: nothing is
+        // ticked until the chef has compared the line with the document.
+        selected: source !== 'file',
+    }));
+    warnings.value = invoice?.warnings ?? [];
+    resultSource.value = source;
+    showReadDocument(
+        invoice !== null && source === 'file' ? submittedFile : null,
+    );
+};
+
+// A page shown with an analysis already in it (the redirect of a request made
+// before this page was mounted).
+applyAnalysis(props.analysis);
+
+const submit = () => {
+    if (mode.value === 'file') {
+        if (form.invoice_file === null) {
+            form.setError('invoice_file', NO_FILE_MESSAGE);
+            fileInput.value?.focus();
+
             return;
         }
 
-        const invoice = analysis.invoice;
+        submittedFile = form.invoice_file;
+    }
 
-        saveForm.clearErrors();
-        saveForm.supplier = invoice?.supplier ?? '';
-        saveForm.invoice_date = invoice?.invoice_date ?? '';
-        saveForm.lines = (invoice?.lines ?? []).map((line) => ({
-            ...line,
-            pack_quantity: toDisplay(line.pack_quantity),
-            unit_price: toDisplay(line.unit_price),
-            selected: true,
-        }));
-        warnings.value = invoice?.warnings ?? [];
-    },
-    { immediate: true },
-);
+    form.submit(InvoiceAnalysisController.store(), {
+        preserveScroll: true,
+        preserveState: true,
+        onSuccess: (page) =>
+            applyAnalysis(
+                (page.props as { analysis?: Analysis | null }).analysis ?? null,
+            ),
+    });
+};
 
 const selectedCount = computed(
     () => saveForm.lines.filter((line) => line.selected).length,
 );
 
+const resultIsFile = computed(
+    () => resultSource.value === 'file' && saveForm.lines.length > 0,
+);
+
+// Below lg the document sits in a block the chef can fold; from lg it is a
+// column of its own, always open.
+const isLarge = useMediaQuery('(min-width: 1024px)');
+const documentOpen = ref(true);
+
+const onDocumentToggle = (event: Event) => {
+    if (!isLarge.value) {
+        documentOpen.value = (event.target as HTMLDetailsElement).open;
+    }
+};
+
 const savePrices = () => {
     saveForm.submit(InvoiceAnalysisController.storePrices(), {
         preserveScroll: true,
         preserveState: true,
-        // The text is no longer needed once the prices are in the list.
+        // The text or the file is no longer needed once the prices are in the list.
         onSuccess: () => {
             // reset() would go back to the text sent last: clear it by hand.
             form.invoice_text = '';
+            form.invoice_file = null;
+            clearFileInput();
         },
     });
 };
@@ -205,299 +392,528 @@ const remainingText = computed(() => {
 
 const selectClass =
     'h-9 w-full rounded-md border border-input bg-transparent px-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm [&>option]:bg-background [&>option]:text-foreground';
+
+const noticeClass =
+    'flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100';
+
+const fileInputClass =
+    'block w-full cursor-pointer rounded-md border border-input bg-transparent text-base shadow-xs outline-none file:mr-3 file:h-9 file:cursor-pointer file:border-0 file:border-r file:border-input file:bg-secondary file:px-3 file:text-sm file:font-medium file:text-secondary-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm';
 </script>
 
 <template>
     <Head title="Lire une facture" />
 
-    <div class="flex flex-col gap-6 p-4 md:max-w-3xl">
-        <Heading
-            title="Lire une facture"
-            description="Collez le texte d'une facture ou d'une mercuriale de votre fournisseur. L'IA en extrait les lignes d'achat ; vous relisez, corrigez, puis enregistrez les prix dans votre liste."
-        />
-
-        <form class="flex flex-col gap-3" @submit.prevent="submit">
-            <div
-                id="privacy-notice"
-                role="note"
-                class="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
-            >
-                <TriangleAlert
-                    class="mt-0.5 size-4 shrink-0"
-                    aria-hidden="true"
-                />
-                <p>
-                    Collez seulement les lignes de produits. Retirez votre nom,
-                    votre adresse et vos numéros (client, TVA, compte bancaire)
-                    avant d'envoyer : le texte est envoyé à un service d'IA
-                    (OpenRouter, États-Unis).
-                </p>
-            </div>
-            <Label for="invoice_text">Texte de la facture</Label>
-            <textarea
-                id="invoice_text"
-                v-model="form.invoice_text"
-                name="invoice_text"
-                rows="8"
-                :maxlength="maxLength"
-                aria-describedby="privacy-notice how-it-works"
-                required
-                placeholder="Beurre doux 250 g   2,19 €&#10;Farine T55 sac 1 kg   1,05 €…"
-                class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
+    <div class="flex flex-col gap-6 p-4">
+        <div class="flex flex-col gap-6 md:max-w-3xl">
+            <Heading
+                title="Lire une facture"
+                description="Collez le texte d'une facture ou d'une mercuriale de votre fournisseur, ou envoyez-en la photo ou le PDF. L'IA en extrait les lignes d'achat ; vous relisez, corrigez, puis enregistrez les prix dans votre liste."
             />
-            <p id="how-it-works" class="text-sm text-muted-foreground">
-                L'IA lit la facture, le code vérifie que chaque prix figure dans
-                le texte collé, vous relisez avant d'enregistrer.
-            </p>
-            <div
-                class="flex items-center justify-between text-xs text-muted-foreground"
-            >
-                <InputError :message="form.errors.invoice_text" />
-                <span class="ml-auto"
-                    >{{ form.invoice_text.length }} / {{ maxLength }}</span
+
+            <form class="flex flex-col gap-3" @submit.prevent="submit">
+                <fieldset class="flex flex-col gap-2">
+                    <legend class="mb-2 text-sm leading-none font-medium">
+                        Source de la facture
+                    </legend>
+                    <div class="grid gap-2 sm:grid-cols-2">
+                        <label
+                            v-for="option in modes"
+                            :key="option.value"
+                            :for="`source-${option.value}`"
+                            class="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-input px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-accent has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
+                        >
+                            <input
+                                :id="`source-${option.value}`"
+                                v-model="mode"
+                                type="radio"
+                                name="invoice_source"
+                                :value="option.value"
+                                class="size-4 accent-primary"
+                            />
+                            {{ option.label }}
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div
+                    v-if="mode === 'text'"
+                    id="privacy-notice"
+                    role="note"
+                    :class="noticeClass"
                 >
-            </div>
-            <p
-                id="quota-status"
-                role="status"
-                class="flex items-start gap-2 text-sm"
-                :class="
-                    quotaLow
-                        ? 'font-medium text-foreground'
-                        : 'text-muted-foreground'
-                "
-            >
-                <TriangleAlert
-                    v-if="quotaLow"
-                    class="mt-0.5 size-4 shrink-0"
-                    aria-hidden="true"
-                />
-                <span v-if="quota.unlimited"
-                    >Quota illimité (administrateur)</span
-                >
-                <span v-else-if="quotaExhausted">
-                    Vous avez atteint votre quota mensuel d'analyses : le bouton
-                    « Lire la facture » est désactivé. Votre quota se renouvelle
-                    le
-                    <time :datetime="quota.resets_at">{{
-                        quota.resets_on
-                    }}</time
-                    >.
-                </span>
-                <span v-else>
-                    <template v-if="quotaLow">Attention : </template
-                    >{{ remainingText
-                    }}<span class="sr-only"> sur {{ quota.limit }}</span
-                    >. Votre quota se renouvelle le
-                    <time :datetime="quota.resets_at">{{
-                        quota.resets_on
-                    }}</time
-                    >.
-                </span>
-            </p>
-            <Button
-                type="submit"
-                class="w-full sm:w-auto sm:self-start"
-                :disabled="form.processing || quotaExhausted"
-                aria-describedby="quota-status"
-            >
-                <Spinner v-if="form.processing" />
-                {{ form.processing ? 'Lecture en cours…' : 'Lire la facture' }}
-            </Button>
-        </form>
-
-        <p
-            v-if="form.processing"
-            role="status"
-            class="text-sm text-muted-foreground"
-        >
-            L'IA lit la facture, cela peut prendre quelques secondes.
-        </p>
-
-        <AlertError
-            v-if="analysis?.error"
-            :errors="[analysis.error]"
-            title="La lecture n'a pas abouti."
-        />
-
-        <p
-            v-if="
-                !form.processing && !analysis?.error && !saveForm.lines.length
-            "
-            class="text-sm text-muted-foreground"
-        >
-            Aucune facture lue pour l'instant. Collez le texte ci-dessus, puis
-            cliquez sur « Lire la facture ».
-        </p>
-
-        <!-- Minimal machine-readable marker: this block is model output. -->
-        <form
-            v-if="saveForm.lines.length"
-            class="flex flex-col gap-4"
-            data-ai-generated="true"
-            @submit.prevent="savePrices"
-        >
-            <h3 class="text-lg font-semibold">Lignes lues</h3>
-            <p class="text-sm text-muted-foreground">
-                Le prix est celui d'un paquet entier. Corrigez ce qui est faux,
-                décochez les lignes à ignorer. Rien n'est enregistré tant que
-                vous ne cliquez pas : le texte de la facture n'est pas conservé,
-                seuls les prix cochés entrent dans votre liste.
-            </p>
-
-            <ul
-                v-if="warnings.length"
-                class="list-inside list-disc rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
-            >
-                <li v-for="(warning, index) in warnings" :key="index">
-                    {{ warning }}
-                </li>
-            </ul>
-
-            <div class="grid gap-3 sm:grid-cols-2">
-                <div class="flex flex-col gap-1.5">
-                    <Label for="supplier">Fournisseur</Label>
-                    <Input
-                        id="supplier"
-                        v-model="saveForm.supplier"
-                        maxlength="255"
-                        autocomplete="off"
+                    <TriangleAlert
+                        class="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
                     />
-                    <InputError :message="saveForm.errors.supplier" />
+                    <p>
+                        Collez seulement les lignes de produits. Retirez votre
+                        nom, votre adresse et vos numéros (client, TVA, compte
+                        bancaire) avant d'envoyer : le texte est envoyé à un
+                        service d'IA (OpenRouter, États-Unis).
+                    </p>
                 </div>
-                <div class="flex flex-col gap-1.5">
-                    <Label for="invoice_date">Date de la facture</Label>
-                    <Input
-                        id="invoice_date"
-                        v-model="saveForm.invoice_date"
-                        type="date"
-                        :max="today"
-                    />
-                    <InputError :message="saveForm.errors.invoice_date" />
-                </div>
-            </div>
-
-            <ul class="flex flex-col gap-3">
-                <li
-                    v-for="(line, index) in saveForm.lines"
-                    :key="index"
-                    class="flex flex-col gap-3 rounded-md border p-3"
-                    :class="{ 'opacity-60': !line.selected }"
+                <div
+                    v-else
+                    id="privacy-notice"
+                    role="note"
+                    :class="noticeClass"
                 >
-                    <div class="flex items-center gap-2">
-                        <Checkbox
-                            :id="`line-${index}-selected`"
-                            :model-value="line.selected"
-                            @update:model-value="
-                                (value) => toggleLine(line, value)
-                            "
-                        />
-                        <Label
-                            :for="`line-${index}-selected`"
-                            class="font-medium"
-                            >Enregistrer ce prix</Label
+                    <TriangleAlert
+                        class="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <p>
+                        Le document entier est envoyé à un service d'IA
+                        (OpenRouter, États-Unis), pas seulement les lignes de
+                        produits. Masquez votre nom, votre adresse et vos
+                        numéros (client, TVA, compte bancaire) avant de le
+                        photographier ou de l'exporter. Le fichier n'est pas
+                        conservé par recettIA.
+                    </p>
+                </div>
+
+                <template v-if="mode === 'text'">
+                    <Label for="invoice_text">Texte de la facture</Label>
+                    <textarea
+                        id="invoice_text"
+                        v-model="form.invoice_text"
+                        name="invoice_text"
+                        rows="8"
+                        :maxlength="maxLength"
+                        aria-describedby="privacy-notice how-it-works"
+                        required
+                        placeholder="Beurre doux 250 g   2,19 €&#10;Farine T55 sac 1 kg   1,05 €…"
+                        class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
+                    />
+                    <p id="how-it-works" class="text-sm text-muted-foreground">
+                        L'IA lit la facture, le code vérifie que chaque prix
+                        figure dans le texte collé, vous relisez avant
+                        d'enregistrer.
+                    </p>
+                    <div
+                        class="flex items-center justify-between text-xs text-muted-foreground"
+                    >
+                        <InputError :message="form.errors.invoice_text" />
+                        <span class="ml-auto"
+                            >{{ form.invoice_text.length }} /
+                            {{ maxLength }}</span
                         >
                     </div>
+                </template>
 
-                    <div class="flex flex-col gap-1.5">
-                        <Label :for="`line-${index}-name`">Produit</Label>
-                        <Input
-                            :id="`line-${index}-name`"
-                            v-model="line.name"
-                            maxlength="255"
-                            autocomplete="off"
-                            :aria-invalid="!!lineError(index, 'name')"
-                        />
-                        <InputError :message="lineError(index, 'name')" />
-                    </div>
-
-                    <div class="grid grid-cols-3 items-end gap-2 sm:gap-3">
-                        <div class="flex flex-col gap-1.5">
-                            <Label :for="`line-${index}-pack`"
-                                >Taille du paquet</Label
-                            >
-                            <Input
-                                :id="`line-${index}-pack`"
-                                v-model="line.pack_quantity"
-                                inputmode="decimal"
-                                autocomplete="off"
-                                :aria-invalid="
-                                    !!lineError(index, 'pack_quantity')
-                                "
-                            />
-                        </div>
-                        <div class="flex flex-col gap-1.5">
-                            <Label :for="`line-${index}-unit`">Unité</Label>
-                            <select
-                                :id="`line-${index}-unit`"
-                                v-model="line.unit"
-                                :class="selectClass"
-                                :aria-invalid="!!lineError(index, 'unit')"
-                            >
-                                <option
-                                    v-for="unit in units"
-                                    :key="unit.value"
-                                    :value="unit.value"
-                                >
-                                    {{ unit.label }}
-                                </option>
-                            </select>
-                        </div>
-                        <div class="flex flex-col gap-1.5">
-                            <Label :for="`line-${index}-price`"
-                                >Prix du paquet (€)</Label
-                            >
-                            <Input
-                                :id="`line-${index}-price`"
-                                v-model="line.unit_price"
-                                inputmode="decimal"
-                                autocomplete="off"
-                                :aria-invalid="!!lineError(index, 'unit_price')"
-                            />
-                        </div>
-                    </div>
-
-                    <!-- Errors sit under the row, so they never push a field out of line. -->
-                    <div
-                        v-if="rowErrors(index).length"
-                        class="flex flex-col gap-1"
+                <template v-else>
+                    <Label for="invoice_file">Photo ou PDF de la facture</Label>
+                    <input
+                        id="invoice_file"
+                        ref="fileInput"
+                        type="file"
+                        name="invoice_file"
+                        :accept="FILE_ACCEPT"
+                        :aria-invalid="!!form.errors.invoice_file"
+                        aria-describedby="privacy-notice how-it-works invoice-file-help"
+                        :class="fileInputClass"
+                        @change="onFileChange"
+                    />
+                    <p
+                        id="invoice-file-help"
+                        class="text-sm text-muted-foreground"
                     >
-                        <InputError
-                            v-for="message in rowErrors(index)"
-                            :key="message"
-                            :message="message"
-                        />
-                    </div>
-
-                    <p class="text-xs break-words text-muted-foreground">
-                        <span class="sr-only">Ligne de la facture : </span>
-                        <code class="font-mono whitespace-pre-wrap">{{
-                            line.raw_text
-                        }}</code>
+                        JPG, PNG ou PDF, {{ maxFileLabel }} Mo au maximum. Un
+                        seul fichier à la fois.
                     </p>
-                </li>
-            </ul>
+                    <div
+                        v-if="form.invoice_file"
+                        role="status"
+                        class="flex items-center justify-between gap-2 rounded-md border p-2 text-sm"
+                    >
+                        <span class="flex min-w-0 items-center gap-2">
+                            <FileText
+                                class="size-4 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <span class="truncate">{{
+                                form.invoice_file.name
+                            }}</span>
+                            <span class="shrink-0 text-muted-foreground">{{
+                                formatSize(form.invoice_file.size)
+                            }}</span>
+                        </span>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            @click="removeFile"
+                        >
+                            <X aria-hidden="true" />
+                            Retirer le fichier
+                        </Button>
+                    </div>
+                    <InputError :message="form.errors.invoice_file" />
+                    <p id="how-it-works" class="text-sm text-muted-foreground">
+                        L'IA lit le document. Le code ne peut pas vérifier un
+                        prix dans une image ou un PDF : vous comparez chaque
+                        ligne avec le document avant d'enregistrer.
+                    </p>
+                </template>
 
-            <InputError :message="saveForm.errors.lines" />
-
-            <div class="flex flex-col gap-2 border-t pt-4">
-                <p class="text-sm text-muted-foreground" role="status">
-                    {{ selectedCount }} ligne{{
-                        selectedCount > 1 ? 's' : ''
-                    }}
-                    cochée{{ selectedCount > 1 ? 's' : '' }} sur
-                    {{ saveForm.lines.length }}.
+                <p
+                    id="quota-status"
+                    role="status"
+                    class="flex items-start gap-2 text-sm"
+                    :class="
+                        quotaLow
+                            ? 'font-medium text-foreground'
+                            : 'text-muted-foreground'
+                    "
+                >
+                    <TriangleAlert
+                        v-if="quotaLow"
+                        class="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span v-if="quota.unlimited"
+                        >Quota illimité (administrateur)</span
+                    >
+                    <span v-else-if="quotaExhausted">
+                        Vous avez atteint votre quota mensuel d'analyses : le
+                        bouton « Lire la facture » est désactivé. Votre quota se
+                        renouvelle le
+                        <time :datetime="quota.resets_at">{{
+                            quota.resets_on
+                        }}</time
+                        >.
+                    </span>
+                    <span v-else>
+                        <template v-if="quotaLow">Attention : </template
+                        >{{ remainingText
+                        }}<span class="sr-only"> sur {{ quota.limit }}</span
+                        >. Votre quota se renouvelle le
+                        <time :datetime="quota.resets_at">{{
+                            quota.resets_on
+                        }}</time
+                        >.
+                    </span>
                 </p>
                 <Button
                     type="submit"
                     class="w-full sm:w-auto sm:self-start"
-                    :disabled="saveForm.processing || selectedCount === 0"
+                    :disabled="form.processing || quotaExhausted"
+                    aria-describedby="quota-status"
                 >
-                    <Spinner v-if="saveForm.processing" />
-                    <Save v-else aria-hidden="true" />
-                    Enregistrer les prix cochés
+                    <Spinner v-if="form.processing" />
+                    {{
+                        form.processing
+                            ? 'Lecture en cours…'
+                            : 'Lire la facture'
+                    }}
                 </Button>
-            </div>
-        </form>
+            </form>
+
+            <p
+                v-if="form.processing"
+                role="status"
+                class="text-sm text-muted-foreground"
+            >
+                L'IA lit la facture, cela peut prendre quelques secondes.
+            </p>
+
+            <AlertError
+                v-if="analysis?.error"
+                :errors="[analysis.error]"
+                title="La lecture n'a pas abouti."
+            />
+
+            <p
+                v-if="
+                    !form.processing &&
+                    !analysis?.error &&
+                    !saveForm.lines.length
+                "
+                class="text-sm text-muted-foreground"
+            >
+                Aucune facture lue pour l'instant.
+                {{
+                    mode === 'file'
+                        ? 'Choisissez un fichier ci-dessus, puis cliquez sur « Lire la facture ».'
+                        : 'Collez le texte ci-dessus, puis cliquez sur « Lire la facture ».'
+                }}
+            </p>
+        </div>
+
+        <!-- Lines read from a file get a second column: the document, to compare with. -->
+        <div
+            v-if="saveForm.lines.length"
+            class="flex flex-col gap-4"
+            :class="
+                resultIsFile
+                    ? 'lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start lg:gap-8'
+                    : 'md:max-w-3xl'
+            "
+        >
+            <aside
+                v-if="resultIsFile"
+                aria-label="Document lu"
+                class="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-auto"
+            >
+                <details
+                    class="rounded-md border"
+                    :open="isLarge || documentOpen"
+                    @toggle="onDocumentToggle"
+                >
+                    <summary
+                        class="cursor-pointer p-3 text-sm font-medium lg:hidden"
+                    >
+                        Document envoyé : à comparer avec les lignes
+                    </summary>
+                    <div class="flex flex-col gap-3 p-3">
+                        <template v-if="readDocument">
+                            <p
+                                class="text-sm break-words text-muted-foreground"
+                            >
+                                {{ readDocument.name }}
+                            </p>
+                            <img
+                                v-if="readDocument.kind === 'image'"
+                                :src="readDocument.url"
+                                alt="Photo de la facture envoyée, à comparer avec les lignes lues"
+                                class="max-h-[70vh] w-full rounded-md border object-contain"
+                            />
+                            <object
+                                v-else
+                                :data="readDocument.url"
+                                type="application/pdf"
+                                aria-label="PDF de la facture envoyée, à comparer avec les lignes lues"
+                                class="hidden h-[75vh] w-full rounded-md border lg:block"
+                            >
+                                Ce navigateur n'affiche pas le PDF ici :
+                                ouvrez-le avec le lien ci-dessous.
+                            </object>
+                            <a
+                                :href="readDocument.url"
+                                target="_blank"
+                                rel="noopener"
+                                class="inline-flex items-center gap-1.5 self-start text-sm font-medium underline underline-offset-4"
+                            >
+                                {{
+                                    readDocument.kind === 'pdf'
+                                        ? 'Ouvrir le PDF dans un nouvel onglet'
+                                        : "Ouvrir l'image en grand dans un nouvel onglet"
+                                }}
+                                <ExternalLink
+                                    class="size-4"
+                                    aria-hidden="true"
+                                />
+                            </a>
+                        </template>
+                        <p v-else class="text-sm text-muted-foreground">
+                            Le document n'est plus affiché. Envoyez-le de
+                            nouveau pour le comparer avec les lignes.
+                        </p>
+                    </div>
+                </details>
+            </aside>
+
+            <!-- Minimal machine-readable marker: this block is model output. -->
+            <form
+                class="flex flex-col gap-4"
+                data-ai-generated="true"
+                @submit.prevent="savePrices"
+            >
+                <h3 class="text-lg font-semibold">Lignes lues</h3>
+
+                <div v-if="resultIsFile" role="note" :class="noticeClass">
+                    <TriangleAlert
+                        class="mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <p>
+                        Ces lignes viennent d'un fichier : le code ne peut pas
+                        vérifier les prix dans une image ou un PDF. Comparez
+                        chaque ligne avec le document, corrigez, puis cochez
+                        celles à enregistrer.
+                    </p>
+                </div>
+
+                <p class="text-sm text-muted-foreground">
+                    <template v-if="resultIsFile">
+                        Le prix est celui d'un paquet entier. Corrigez ce qui
+                        est faux, puis cochez les lignes à enregistrer. Rien
+                        n'est enregistré tant que vous ne cliquez pas : le
+                        fichier n'est pas conservé, seuls les prix cochés
+                        entrent dans votre liste.
+                    </template>
+                    <template v-else>
+                        Le prix est celui d'un paquet entier. Corrigez ce qui
+                        est faux, décochez les lignes à ignorer. Rien n'est
+                        enregistré tant que vous ne cliquez pas : le texte de la
+                        facture n'est pas conservé, seuls les prix cochés
+                        entrent dans votre liste.
+                    </template>
+                </p>
+
+                <ul
+                    v-if="warnings.length"
+                    class="list-inside list-disc rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+                >
+                    <li v-for="(warning, index) in warnings" :key="index">
+                        {{ warning }}
+                    </li>
+                </ul>
+
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="flex flex-col gap-1.5">
+                        <Label for="supplier">Fournisseur</Label>
+                        <Input
+                            id="supplier"
+                            v-model="saveForm.supplier"
+                            maxlength="255"
+                            autocomplete="off"
+                        />
+                        <InputError :message="saveForm.errors.supplier" />
+                    </div>
+                    <div class="flex flex-col gap-1.5">
+                        <Label for="invoice_date">Date de la facture</Label>
+                        <Input
+                            id="invoice_date"
+                            v-model="saveForm.invoice_date"
+                            type="date"
+                            :max="today"
+                        />
+                        <InputError :message="saveForm.errors.invoice_date" />
+                    </div>
+                </div>
+
+                <ul class="flex flex-col gap-3">
+                    <li
+                        v-for="(line, index) in saveForm.lines"
+                        :key="index"
+                        class="flex flex-col gap-3 rounded-md border p-3"
+                        :class="{
+                            'opacity-60': !line.selected && !resultIsFile,
+                            'border-primary': line.selected && resultIsFile,
+                        }"
+                    >
+                        <div class="flex items-center gap-2">
+                            <Checkbox
+                                :id="`line-${index}-selected`"
+                                :model-value="line.selected"
+                                @update:model-value="
+                                    (value) => toggleLine(line, value)
+                                "
+                            />
+                            <Label
+                                :for="`line-${index}-selected`"
+                                class="font-medium"
+                                >Enregistrer ce prix</Label
+                            >
+                        </div>
+
+                        <div class="flex flex-col gap-1.5">
+                            <Label :for="`line-${index}-name`">Produit</Label>
+                            <Input
+                                :id="`line-${index}-name`"
+                                v-model="line.name"
+                                maxlength="255"
+                                autocomplete="off"
+                                :aria-invalid="!!lineError(index, 'name')"
+                            />
+                            <InputError :message="lineError(index, 'name')" />
+                        </div>
+
+                        <div class="grid grid-cols-3 items-end gap-2 sm:gap-3">
+                            <div class="flex flex-col gap-1.5">
+                                <Label :for="`line-${index}-pack`"
+                                    >Taille du paquet</Label
+                                >
+                                <Input
+                                    :id="`line-${index}-pack`"
+                                    v-model="line.pack_quantity"
+                                    inputmode="decimal"
+                                    autocomplete="off"
+                                    :aria-invalid="
+                                        !!lineError(index, 'pack_quantity')
+                                    "
+                                />
+                            </div>
+                            <div class="flex flex-col gap-1.5">
+                                <Label :for="`line-${index}-unit`">Unité</Label>
+                                <select
+                                    :id="`line-${index}-unit`"
+                                    v-model="line.unit"
+                                    :class="selectClass"
+                                    :aria-invalid="!!lineError(index, 'unit')"
+                                >
+                                    <option
+                                        v-for="unit in units"
+                                        :key="unit.value"
+                                        :value="unit.value"
+                                    >
+                                        {{ unit.label }}
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="flex flex-col gap-1.5">
+                                <Label :for="`line-${index}-price`"
+                                    >Prix du paquet (€)</Label
+                                >
+                                <Input
+                                    :id="`line-${index}-price`"
+                                    v-model="line.unit_price"
+                                    inputmode="decimal"
+                                    autocomplete="off"
+                                    :aria-invalid="
+                                        !!lineError(index, 'unit_price')
+                                    "
+                                />
+                            </div>
+                        </div>
+
+                        <!-- Errors sit under the row, so they never push a field out of line. -->
+                        <div
+                            v-if="rowErrors(index).length"
+                            class="flex flex-col gap-1"
+                        >
+                            <InputError
+                                v-for="message in rowErrors(index)"
+                                :key="message"
+                                :message="message"
+                            />
+                        </div>
+
+                        <p class="text-xs break-words text-muted-foreground">
+                            <span class="sr-only">{{
+                                resultIsFile
+                                    ? "Ligne lue par l'IA : "
+                                    : 'Ligne de la facture : '
+                            }}</span>
+                            <code class="font-mono whitespace-pre-wrap">{{
+                                line.raw_text
+                            }}</code>
+                        </p>
+                    </li>
+                </ul>
+
+                <InputError :message="saveForm.errors.lines" />
+
+                <div class="flex flex-col gap-2 border-t pt-4">
+                    <p class="text-sm text-muted-foreground" role="status">
+                        {{ selectedCount }} ligne{{
+                            selectedCount > 1 ? 's' : ''
+                        }}
+                        cochée{{ selectedCount > 1 ? 's' : '' }} sur
+                        {{ saveForm.lines.length }}.
+                    </p>
+                    <Button
+                        type="submit"
+                        class="w-full sm:w-auto sm:self-start"
+                        :disabled="saveForm.processing || selectedCount === 0"
+                    >
+                        <Spinner v-if="saveForm.processing" />
+                        <Save v-else aria-hidden="true" />
+                        Enregistrer les prix cochés
+                    </Button>
+                </div>
+            </form>
+        </div>
     </div>
 </template>

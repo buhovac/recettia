@@ -11,6 +11,7 @@ use App\Services\InvoiceAnalysis\InvoiceAnalyzer;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,18 +25,24 @@ class InvoiceAnalysisController extends Controller
         return Inertia::render('invoices/Analyze', [
             'analysis' => $request->session()->get('invoice_analysis'),
             'maxLength' => InvoiceAnalyzer::MAX_LENGTH,
+            'maxFileKb' => InvoiceAnalyzer::maxFileKb(),
             'quota' => $quota->summaryFor($user),
         ]);
     }
 
     /**
-     * Send the pasted invoice to the model and come back to the page with the
-     * result. The text is not kept: only the extracted lines go to the session,
-     * for the next request only.
+     * Send the pasted invoice, or the file, to the model and come back to the page
+     * with the result. Neither is kept: the file is never stored (no store(), no
+     * disk, no session: it stays in PHP's temporary upload until the request ends),
+     * and only the extracted lines go to the session, for the next request only.
      */
     public function store(AnalyzeInvoiceRequest $request, InvoiceAnalyzer $analyzer): RedirectResponse
     {
-        $result = $analyzer->analyze($request->string('invoice_text')->toString(), $request->user());
+        $file = $request->file('invoice_file');
+
+        $result = $file instanceof UploadedFile
+            ? $analyzer->analyzeFile($file, $request->user())
+            : $analyzer->analyze($request->string('invoice_text')->toString(), $request->user());
 
         return to_route('invoices.analyze')->with('invoice_analysis', $result->toArray());
     }

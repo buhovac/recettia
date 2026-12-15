@@ -3,6 +3,7 @@
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DishController;
 use App\Http\Controllers\DraftDishController;
+use App\Http\Controllers\InvoiceAnalysisController;
 use App\Http\Controllers\RecipeAnalysisController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('recipes', [DishController::class, 'index'])->name('recipes.index');
     // Saves the last successful analysis, read from the session (BR12).
     Route::post('recipes/drafts', [DraftDishController::class, 'store'])->name('recipes.drafts.store');
+
+    Route::get('invoices/analyze', [InvoiceAnalysisController::class, 'create'])->name('invoices.analyze');
+    // Same limit as the recipes: each analysis is a paid model call.
+    Route::post('invoices/analyze', [InvoiceAnalysisController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('invoices.analyze.store');
+    // Saves the lines the chef ticked and corrected into the price list.
+    Route::post('invoices/prices', [InvoiceAnalysisController::class, 'storePrices'])->name('invoices.prices.store');
 });
 
 require __DIR__.'/settings.php';

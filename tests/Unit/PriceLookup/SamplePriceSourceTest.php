@@ -1,0 +1,88 @@
+<?php
+
+use App\Services\PriceLookup\PriceSuggestion;
+use App\Services\PriceLookup\SamplePriceSource;
+use App\Services\RecipeAnalysis\RecipeAnalysisValidator;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+uses(TestCase::class);
+
+test('the sample source finds made-up products, whatever the accents and the case', function (string $query, int $count) {
+    Http::preventStrayRequests();
+
+    $candidates = (new SamplePriceSource)->findProducts($query);
+
+    expect($candidates)->toHaveCount($count);
+
+    foreach ($candidates as $candidate) {
+        // Obviously false barcodes and names that say so.
+        expect($candidate->code)->toStartWith('000000000000')
+            ->and($candidate->name)->toEndWith('(exemple)');
+    }
+
+    Http::assertNothingSent();
+})->with([
+    'butter' => ['beurre', 2],
+    'butter with more words' => ['Beurre doux demi-sel', 2],
+    'rice' => ['riz', 1],
+    'cream with an accent' => ['crème fraîche', 1],
+    'cream without the accent' => ['CREME', 1],
+    'unknown' => ['saumon', 0],
+    'empty' => ['', 0],
+]);
+
+test('the sample source honours the limit', function () {
+    expect((new SamplePriceSource)->findProducts('beurre', 1))->toHaveCount(1);
+});
+
+test('every sample price is flagged as a sample, has no link and uses an allowed unit', function () {
+    $source = new SamplePriceSource;
+    $withPrice = 0;
+
+    foreach (['beurre', 'riz', 'creme'] as $query) {
+        foreach ($source->findProducts($query) as $candidate) {
+            $observation = $source->latestBelgianPrice($candidate->code);
+
+            if ($observation === null) {
+                continue;
+            }
+
+            $withPrice++;
+
+            expect($observation->isSample)->toBeTrue()
+                ->and($observation->productName)->toEndWith('(exemple)')
+                ->and($observation->productUrl)->toBeNull()
+                ->and($observation->currency)->toBe('EUR')
+                ->and($observation->price)->toMatch('/^\d+\.\d{2}$/')
+                ->and(RecipeAnalysisValidator::ALLOWED_UNITS)->toContain($observation->packageUnit);
+        }
+    }
+
+    expect($withPrice)->toBe(3);
+});
+
+test('a product with no price and an unknown code give no price', function () {
+    $source = new SamplePriceSource;
+
+    expect($source->latestBelgianPrice('0000000000002'))->toBeNull()
+        ->and($source->latestBelgianPrice('3199242018014'))->toBeNull();
+});
+
+test('a suggestion built from sample data says so everywhere and never claims Open Prices', function () {
+    $source = new SamplePriceSource;
+    $product = $source->findProducts('beurre')[0];
+
+    $suggestion = PriceSuggestion::from('beurre', $product, $source->latestBelgianPrice($product->code), 'Beurre nature.');
+
+    expect($suggestion->isSample)->toBeTrue()
+        ->and($suggestion->source)->toBeNull()
+        ->and($suggestion->sourceLabel())->toBe("DONNÉES D'EXEMPLE, pas de vrais prix")
+        ->and($suggestion->credit)->toBe("DONNÉES D'EXEMPLE, pas de vrais prix")
+        ->and($suggestion->toArray())->toMatchArray([
+            'is_sample' => true,
+            'source' => null,
+            'source_label' => "DONNÉES D'EXEMPLE, pas de vrais prix",
+            'product_url' => null,
+        ]);
+});

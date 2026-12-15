@@ -1,0 +1,23 @@
+{
+    "_note": "Built for the tests. The first hit is the answer seen on 2026-12-15 from search.openfoodfacts.org; the others are made up (obviously false codes).",
+    "hits": [
+        {
+            "code": "3199242018014",
+            "brands": ["xx:Beurrerie d'Échiré Échiré"],
+            "quantity": "100g",
+            "product_name": "Beurre doux",
+            "_score": 19.36
+        },
+        {
+            "code": "0000000000010",
+            "product_name": "Beurre à l'ail et aux herbes",
+            "_score": 12.5
+        },
+        {
+            "code": "not-a-barcode",
+            "product_name": "Ligne illisible",
+            "_score": 1.0
+        }
+    ],
+    "count": 3
+}

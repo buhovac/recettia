@@ -1,0 +1,261 @@
+<?php
+
+use App\Services\PriceLookup\OpenPricesSource;
+use App\Services\PriceLookup\PriceObservation;
+use App\Services\PriceLookup\PriceSourceUnavailable;
+use App\Services\PriceLookup\ProductCandidate;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/*
+ * No real network call: every request goes through Http::fake().
+ *
+ * The price answers are built from the open-prices source code (the live API
+ * did not answer on 2026-12-15), so these tests prove how the code reads that
+ * shape, not that the API sends it.
+ */
+uses(TestCase::class);
+
+const OP_CODE = '3199242018014';
+
+beforeEach(fn () => Http::preventStrayRequests());
+
+/**
+ * @return array<string, mixed>
+ */
+function opFixture(string $name): array
+{
+    return json_decode((string) file_get_contents(base_path('tests/Fixtures/price_lookup/'.$name)), true, flags: JSON_THROW_ON_ERROR);
+}
+
+/**
+ * One price line as the API sends it, with only what a test changes.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function opItem(array $overrides = []): array
+{
+    return array_replace([
+        'product_code' => OP_CODE,
+        'product' => ['code' => OP_CODE, 'product_name' => 'Beurre doux', 'product_quantity' => 250, 'product_quantity_unit' => 'g', 'quantity' => '250 g'],
+        'price' => 2.49,
+        'price_is_discounted' => false,
+        'price_per' => 'UNIT',
+        'currency' => 'EUR',
+        'location' => ['osm_name' => 'Magasin Exemple', 'osm_address_city' => 'Bruxelles'],
+        'date' => '2026-12-01',
+    ], $overrides);
+}
+
+/**
+ * @param  list<array<string, mixed>>  $items
+ */
+function opLatest(array $items): ?PriceObservation
+{
+    Http::fake(['prices.openfoodfacts.org/*' => Http::response(['items' => $items])]);
+
+    return (new OpenPricesSource)->latestBelgianPrice(OP_CODE);
+}
+
+test('the search reads brands as a list with a language prefix and tolerates missing fields', function () {
+    Http::fake(['search.openfoodfacts.org/*' => Http::response(opFixture('search_butter.json'))]);
+
+    $candidates = (new OpenPricesSource)->findProducts('beurre');
+
+    // The third hit has a code that is not a barcode: it is dropped.
+    expect($candidates)->toHaveCount(2)
+        ->and($candidates[0])->toEqual(new ProductCandidate(OP_CODE, 'Beurre doux', "Beurrerie d'Échiré Échiré", '100g'))
+        ->and($candidates[1]->code)->toBe('0000000000010')
+        ->and($candidates[1]->brand)->toBeNull()
+        ->and($candidates[1]->quantity)->toBeNull();
+});
+
+test('brands may also be one text, and several brands are joined', function () {
+    Http::fake(['search.openfoodfacts.org/*' => Http::response(['hits' => [
+        ['code' => '0000000000020', 'product_name' => 'A', 'brands' => 'Marque seule'],
+        ['code' => '0000000000021', 'product_name' => 'B', 'brands' => ['fr:Un', 'en:Deux', '']],
+        ['code' => '0000000000022', 'product_name' => 'C', 'brands' => []],
+    ]])]);
+
+    $brands = array_map(fn (ProductCandidate $candidate) => $candidate->brand, (new OpenPricesSource)->findProducts('x'));
+
+    expect($brands)->toBe(['Marque seule', 'Un, Deux', null]);
+});
+
+test('hits without a name or a usable code are dropped and the limit is kept', function () {
+    $hits = [['product_name' => 'Sans code'], ['code' => '0000000000030'], 'not an object', ['code' => ['x'], 'product_name' => 'Code en liste']];
+
+    foreach (range(1, 12) as $number) {
+        $hits[] = ['code' => sprintf('00000000%05d', $number), 'product_name' => "Produit {$number}"];
+    }
+
+    Http::fake(['search.openfoodfacts.org/*' => Http::response(['hits' => $hits])]);
+
+    $candidates = (new OpenPricesSource)->findProducts('x', 10);
+
+    expect($candidates)->toHaveCount(10)
+        ->and($candidates[0]->name)->toBe('Produit 1');
+});
+
+test('the search sends the documented request with a generic user agent only', function () {
+    Http::fake(['search.openfoodfacts.org/*' => Http::response(['hits' => []])]);
+
+    expect((new OpenPricesSource)->findProducts('beurre doux', 7))->toBe([]);
+
+    Http::assertSentCount(1);
+    Http::assertSent(function (Request $request): bool {
+        $headers = array_change_key_case($request->headers(), CASE_LOWER);
+
+        return $request->method() === 'GET'
+            && str_starts_with($request->url(), 'https://search.openfoodfacts.org/search?')
+            && $request['q'] === 'beurre doux'
+            && (string) $request['page_size'] === '7'
+            && $request['fields'] === 'code,product_name,brands,quantity'
+            && $headers['user-agent'] === ['recettIA-student-project/0.1']
+            // Nothing else identifies the project or its authors.
+            && array_diff(array_keys($headers), ['user-agent', 'accept', 'host']) === [];
+    });
+});
+
+test('an unusable answer from the search is an error, never an empty result', function (Closure $fake) {
+    Http::fake(['search.openfoodfacts.org/*' => $fake]);
+
+    expect(fn () => (new OpenPricesSource)->findProducts('beurre'))->toThrow(PriceSourceUnavailable::class);
+
+    // No retry.
+    Http::assertSentCount(1);
+})->with([
+    'HTTP 504' => [fn () => Http::response('Gateway Timeout', 504)],
+    'HTTP 500' => [fn () => Http::response(['detail' => 'boom'], 500)],
+    'not JSON' => [fn () => Http::response('<html>maintenance</html>', 200)],
+    'no hits key' => [fn () => Http::response(['results' => []], 200)],
+    'hits is not a list' => [fn () => Http::response(['hits' => 'none'], 200)],
+]);
+
+test('a network failure is a clear error with the cause kept', function () {
+    Http::fake(['search.openfoodfacts.org/*' => fn () => throw new ConnectionException('cURL error 28: Operation timed out')]);
+
+    try {
+        (new OpenPricesSource)->findProducts('beurre');
+        $this->fail('PriceSourceUnavailable expected');
+    } catch (PriceSourceUnavailable $exception) {
+        expect($exception->getMessage())->toContain('Open Food Facts')
+            ->and($exception->getPrevious())->toBeInstanceOf(ConnectionException::class);
+    }
+});
+
+test('the price request filters on Belgium, the product code and the date, with the same user agent', function () {
+    Http::fake(['prices.openfoodfacts.org/*' => Http::response(opFixture('prices_butter.json'))]);
+
+    (new OpenPricesSource)->latestBelgianPrice(OP_CODE);
+
+    Http::assertSentCount(1);
+    Http::assertSent(function (Request $request): bool {
+        $headers = array_change_key_case($request->headers(), CASE_LOWER);
+
+        return $request->method() === 'GET'
+            && str_starts_with($request->url(), 'https://prices.openfoodfacts.org/api/v1/prices?')
+            && $request['product_code'] === OP_CODE
+            && $request['location__osm_address_country_code'] === 'BE'
+            && $request['price_is_discounted'] === 'false'
+            && str_starts_with((string) $request['order_by'], '-date')
+            && (int) $request['size'] <= 10
+            && $headers['user-agent'] === ['recettIA-student-project/0.1']
+            && array_diff(array_keys($headers), ['user-agent', 'accept', 'host']) === [];
+    });
+});
+
+test('the latest price is read with its product, place, date and link', function () {
+    Http::fake(['prices.openfoodfacts.org/*' => Http::response(opFixture('prices_butter.json'))]);
+
+    $observation = (new OpenPricesSource)->latestBelgianPrice(OP_CODE);
+
+    // 2.495 is rounded half up to 2 decimals, in decimal arithmetic.
+    expect($observation)->not->toBeNull()
+        ->and($observation->productCode)->toBe(OP_CODE)
+        ->and($observation->productName)->toBe('Beurre doux')
+        ->and($observation->price)->toBe('2.50')
+        ->and($observation->currency)->toBe('EUR')
+        ->and($observation->packageSize)->toBe('100')
+        ->and($observation->packageUnit)->toBe('g')
+        ->and($observation->observedOn->toDateString())->toBe('2026-12-01')
+        ->and($observation->location)->toBe('Magasin Exemple, Bruxelles')
+        ->and($observation->productUrl)->toBe('https://prices.openfoodfacts.org/products/'.OP_CODE)
+        ->and($observation->isSample)->toBeFalse();
+});
+
+test('a price is normalised to the price of one pack', function (array $overrides, ?array $expected) {
+    $observation = opLatest([opItem($overrides)]);
+
+    expect($observation === null ? null : [$observation->price, $observation->packageSize, $observation->packageUnit])->toBe($expected);
+})->with([
+    'per kilo is 1 kg' => [['price' => 12.9, 'price_per' => 'KILOGRAM', 'product' => []], ['12.90', '1', 'kg']],
+    'per kilo ignores the pack size' => [['price' => 7, 'price_per' => 'KILOGRAM'], ['7.00', '1', 'kg']],
+    'per litre is 1 l' => [['price' => 1.2, 'price_per' => 'LITER', 'product' => []], ['1.20', '1', 'l']],
+    'per unit uses the product quantity' => [['price_per' => 'UNIT'], ['2.49', '250', 'g']],
+    'no price_per is the product as sold' => [['price_per' => null], ['2.49', '250', 'g']],
+    'per unit from the quantity text' => [['product' => ['quantity' => '1,5 kg']], ['2.49', '1.5', 'kg']],
+    'quantity text without a space' => [['product' => ['quantity' => '33cl']], ['2.49', '33', 'cl']],
+    'quantity text in capitals' => [['product' => ['quantity' => '1 L']], ['2.49', '1', 'l']],
+    'product quantity in millilitres' => [['product' => ['product_quantity' => 750, 'product_quantity_unit' => 'ml']], ['2.49', '750', 'ml']],
+    'per unit without any quantity is dropped' => [['product' => ['product_name' => 'Beurre doux']], null],
+    'a quantity without a unit is dropped' => [['product' => ['product_quantity' => 250]], null],
+    'no product at all is dropped' => [['product' => null], null],
+    'a multipack is ambiguous and dropped' => [['product' => ['quantity' => '6 x 33 cl']], null],
+    'a unit outside the allowed list is dropped' => [['product' => ['quantity' => '250 mg']], null],
+    'a pack counted in pieces is not read from text' => [['product' => ['quantity' => '6 piece']], null],
+    'a zero size is dropped' => [['product' => ['product_quantity' => 0, 'product_quantity_unit' => 'g']], null],
+    'an unknown price_per is dropped' => [['price_per' => 'DOZEN'], null],
+    'a currency other than EUR is dropped' => [['currency' => 'USD'], null],
+    'a missing currency is dropped' => [['currency' => null], null],
+    'a promotion is dropped' => [['price_is_discounted' => true], null],
+    'a price sent as text keeps its digits' => [['price' => '2.490'], ['2.49', '250', 'g']],
+    'a price sent as an integer gets 2 decimals' => [['price' => 3], ['3.00', '250', 'g']],
+    'a price with 3 decimals is rounded half up' => [['price' => 2.495], ['2.50', '250', 'g']],
+    'a price of zero is dropped' => [['price' => 0], null],
+    'a negative price is dropped' => [['price' => -1.5], null],
+    'a price that rounds to zero is dropped' => [['price' => 0.004], null],
+    'a missing price is dropped' => [['price' => null], null],
+    'a price that is not a number is dropped' => [['price' => 'cheap'], null],
+    'a missing date is dropped' => [['date' => null], null],
+    'an impossible date is dropped' => [['date' => '2026-02-31'], null],
+]);
+
+test('the most recent readable price wins, whatever the order of the answer', function () {
+    $observation = opLatest([
+        opItem(['price' => 2.10, 'date' => '2026-09-01']),
+        // The newest line cannot be read: it is skipped, not guessed.
+        opItem(['price' => 9.99, 'date' => '2026-12-10', 'product' => []]),
+        opItem(['price' => 2.30, 'date' => '2026-11-15']),
+        opItem(['price' => 2.20, 'date' => '2026-10-01']),
+    ]);
+
+    expect($observation->price)->toBe('2.30')
+        ->and($observation->observedOn->toDateString())->toBe('2026-11-15');
+});
+
+test('no price line, or none readable, gives null', function () {
+    expect(opLatest([]))->toBeNull()
+        ->and(opLatest([opItem(['currency' => 'GBP']), 'junk', opItem(['price' => null])]))->toBeNull();
+});
+
+test('an unusable answer from the prices API is an error, never an empty result', function (Closure $fake) {
+    Http::fake(['prices.openfoodfacts.org/*' => $fake]);
+
+    expect(fn () => (new OpenPricesSource)->latestBelgianPrice(OP_CODE))->toThrow(PriceSourceUnavailable::class);
+
+    Http::assertSentCount(1);
+})->with([
+    'HTTP 504' => [fn () => Http::response('Gateway Timeout', 504)],
+    'not JSON' => [fn () => Http::response('<html>maintenance</html>', 200)],
+    'no items key' => [fn () => Http::response(['prices' => []], 200)],
+]);
+
+test('a network failure on the prices API is a clear error', function () {
+    Http::fake(['prices.openfoodfacts.org/*' => fn () => throw new ConnectionException('cURL error 6: Could not resolve host')]);
+
+    expect(fn () => (new OpenPricesSource)->latestBelgianPrice(OP_CODE))->toThrow(PriceSourceUnavailable::class, 'Open Prices');
+});

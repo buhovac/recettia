@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Services\PriceLookup;
+
+/**
+ * Where product candidates and shelf prices come from.
+ *
+ * Both methods may throw PriceSourceUnavailable. A price is never guessed: a
+ * product without a usable Belgian price gives null.
+ */
+interface PriceLookupSource
+{
+    /**
+     * Products whose name matches a text, best match first.
+     *
+     * @return list<ProductCandidate>
+     */
+    public function findProducts(string $query, int $limit = 10): array;
+
+    /**
+     * The most recent usable price recorded in Belgium for a product code.
+     */
+    public function latestBelgianPrice(string $productCode): ?PriceObservation;
+}

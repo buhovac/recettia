@@ -1,0 +1,57 @@
+{
+    "_note": "Built from the open-prices source code (serializers, filters, pagination), not recorded from the live API, which did not answer on 2026-12-15. Prices are JSON numbers there (COERCE_DECIMAL_TO_STRING is False).",
+    "items": [
+        {
+            "id": 1,
+            "type": "PRODUCT",
+            "product_code": "3199242018014",
+            "product_name": null,
+            "product": {
+                "code": "3199242018014",
+                "product_name": "Beurre doux",
+                "product_quantity": 100,
+                "product_quantity_unit": "g",
+                "quantity": "100g",
+                "brands": "Beurrerie d'Échiré Échiré"
+            },
+            "price": 2.495,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "location": {
+                "osm_name": "Magasin Exemple",
+                "osm_address_city": "Bruxelles",
+                "osm_address_country_code": "BE"
+            },
+            "date": "2026-12-01",
+            "created": "2026-12-02T10:00:00Z"
+        },
+        {
+            "id": 2,
+            "type": "PRODUCT",
+            "product_code": "3199242018014",
+            "product": {
+                "code": "3199242018014",
+                "product_name": "Beurre doux",
+                "product_quantity": 100,
+                "product_quantity_unit": "g",
+                "quantity": "100g"
+            },
+            "price": 2.39,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "location": {
+                "osm_name": "Magasin Exemple",
+                "osm_address_city": "Bruxelles",
+                "osm_address_country_code": "BE"
+            },
+            "date": "2026-10-02",
+            "created": "2026-10-03T10:00:00Z"
+        }
+    ],
+    "page": 1,
+    "pages": 1,
+    "size": 10,
+    "total": 2
+}

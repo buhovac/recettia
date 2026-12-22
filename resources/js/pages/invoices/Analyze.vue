@@ -284,9 +284,10 @@ const applyAnalysis = (analysis: Analysis | null) => {
         ...line,
         pack_quantity: toDisplay(line.pack_quantity),
         unit_price: toDisplay(line.unit_price),
-        // A price read on a file is never confirmed by the code: nothing is
-        // ticked until the chef has compared the line with the document.
-        selected: source !== 'file',
+        // Every line starts ticked, the chef unticks what to skip. The code
+        // cannot confirm a price read on a file, so the notice above the table
+        // asks to compare each line with the document (Anyssa's choice).
+        selected: true,
     }));
     warnings.value = invoice?.warnings ?? [];
     resultSource.value = source;
@@ -467,7 +468,7 @@ const fileInputClass =
                     <p>
                         Le document entier est envoyé à un service d'IA
                         (OpenRouter, États-Unis), pas seulement les lignes de
-                        produits. Masquez votre nom, votre adresse et vos
+                        produits. Retirez votre nom, votre adresse et vos
                         numéros (client, TVA, compte bancaire) avant de le
                         photographier ou de l'exporter. Le fichier n'est pas
                         conservé par recettIA.
@@ -731,18 +732,19 @@ const fileInputClass =
                     <p>
                         Ces lignes viennent d'un fichier : le code ne peut pas
                         vérifier les prix dans une image ou un PDF. Comparez
-                        chaque ligne avec le document, corrigez, puis cochez
-                        celles à enregistrer.
+                        chaque ligne avec le document et corrigez ce qui est
+                        faux : toutes les lignes sont cochées, décochez celles à
+                        ignorer.
                     </p>
                 </div>
 
                 <p class="text-sm text-muted-foreground">
                     <template v-if="resultIsFile">
                         Le prix est celui d'un paquet entier. Corrigez ce qui
-                        est faux, puis cochez les lignes à enregistrer. Rien
-                        n'est enregistré tant que vous ne cliquez pas : le
-                        fichier n'est pas conservé, seuls les prix cochés
-                        entrent dans votre liste.
+                        est faux, décochez les lignes à ignorer. Rien n'est
+                        enregistré tant que vous ne cliquez pas : le fichier
+                        n'est pas conservé, seuls les prix cochés entrent dans
+                        votre liste.
                     </template>
                     <template v-else>
                         Le prix est celui d'un paquet entier. Corrigez ce qui
@@ -790,10 +792,7 @@ const fileInputClass =
                         v-for="(line, index) in saveForm.lines"
                         :key="index"
                         class="flex flex-col gap-3 rounded-md border p-3"
-                        :class="{
-                            'opacity-60': !line.selected && !resultIsFile,
-                            'border-primary': line.selected && resultIsFile,
-                        }"
+                        :class="{ 'opacity-60': !line.selected }"
                     >
                         <div class="flex items-center gap-2">
                             <Checkbox

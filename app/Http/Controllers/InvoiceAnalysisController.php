@@ -48,7 +48,8 @@ class InvoiceAnalysisController extends Controller
     }
 
     /**
-     * Save the lines the chef ticked, as corrected on screen, into the price list.
+     * Save the lines the chef ticked, as corrected on screen, into the price list,
+     * then show that list with the confirmation message.
      */
     public function storePrices(SaveInvoicePricesRequest $request, #[CurrentUser] User $user, SaveInvoicePrices $savePrices): RedirectResponse
     {
@@ -64,7 +65,7 @@ class InvoiceAnalysisController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => self::savedMessage($count['created'], $count['updated'])]);
 
-        return to_route('invoices.analyze');
+        return to_route('prices.index');
     }
 
     private static function savedMessage(int $created, int $updated): string

@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { analyze } from '@/routes/invoices';
+import { index as prices } from '@/routes/prices';
 
 type Unit = 'g' | 'kg' | 'ml' | 'cl' | 'l' | 'piece';
 
@@ -101,7 +102,11 @@ defineOptions({
     layout: {
         breadcrumbs: [
             {
-                title: 'Lire une facture',
+                title: 'Liste des prix',
+                href: prices(),
+            },
+            {
+                title: 'Ajouter des prix',
                 href: analyze(),
             },
         ],
@@ -261,8 +266,9 @@ const resultSource = ref<Source>('text');
 // Each new analysis replaces the table, even one identical to the last: it
 // is applied when the request succeeds, not when the props change (Inertia
 // keeps the props it already has when the answer is the same, and the chef
-// would keep the old document beside the new lines). After saving, the
-// server redirects with no analysis: the table stays as the chef left it.
+// would keep the old document beside the new lines). A save that works leaves
+// this page for the price list; a refused one comes back here with no
+// analysis, and the table stays as the chef left it.
 const applyAnalysis = (analysis: Analysis | null) => {
     if (analysis === null) {
         return;
@@ -335,16 +341,12 @@ const onDocumentToggle = (event: Event) => {
 };
 
 const savePrices = () => {
+    // Saved: the server sends the chef to the price list, so this page and the
+    // text or file in it are dropped with it. Refused (validation errors): the
+    // chef stays here, with the lines and the scroll position as they were.
     saveForm.submit(InvoiceAnalysisController.storePrices(), {
-        preserveScroll: true,
-        preserveState: true,
-        // The text or the file is no longer needed once the prices are in the list.
-        onSuccess: () => {
-            // reset() would go back to the text sent last: clear it by hand.
-            form.invoice_text = '';
-            form.invoice_file = null;
-            clearFileInput();
-        },
+        preserveScroll: 'errors',
+        preserveState: 'errors',
     });
 };
 
@@ -401,13 +403,13 @@ const fileInputClass =
 </script>
 
 <template>
-    <Head title="Lire une facture" />
+    <Head title="Ajouter des prix" />
 
     <div class="flex flex-col gap-6 p-4">
         <div class="flex flex-col gap-6 md:max-w-3xl">
             <Heading
-                title="Lire une facture"
-                description="Collez le texte d'une facture ou d'une mercuriale de votre fournisseur, ou envoyez-en la photo ou le PDF. L'IA en extrait les lignes d'achat ; vous relisez, corrigez, puis enregistrez les prix dans votre liste."
+                title="Ajouter des prix"
+                description="Collez le texte d'une facture ou la liste de prix de votre fournisseur, ou envoyez-en la photo ou le PDF. L'IA en extrait les lignes d'achat ; vous relisez, corrigez, puis enregistrez les prix dans votre liste."
             />
 
             <form class="flex flex-col gap-3" @submit.prevent="submit">

@@ -225,7 +225,7 @@ test('saving creates a new ingredient and updates an existing one, case and spac
                 screenLine(['name' => 'Farine T55', 'pack_quantity' => '1', 'unit' => 'kg', 'unit_price' => '1.05']),
             ],
         ])
-        ->assertRedirect(route('invoices.analyze'))
+        ->assertRedirect(route('prices.index'))
         ->assertSessionHasNoErrors()
         ->assertInertiaFlash('toast.type', 'success')
         ->assertInertiaFlash('toast.message', '2 prix enregistrés dans votre liste (1 mis à jour, 1 créé).');

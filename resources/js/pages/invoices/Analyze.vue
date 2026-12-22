@@ -52,10 +52,18 @@ type Quota = {
 };
 
 /**
- * A line as the chef sees it: editable. Ticked by default for a pasted text,
- * unticked for a file: the code could not check the price, the chef must.
+ * A line as the chef sees it: editable, and ticked by default. The code cannot
+ * check a price read on a file, so the notice above the table asks the chef to.
  */
 type EditableLine = InvoiceLine & { selected: boolean };
+
+/** One entry of the chef's price list: the price is for one pack. */
+type PriceListItem = {
+    name: string;
+    price: string;
+    purchase_quantity: string;
+    unit: Unit;
+};
 
 /** The document the lines were read from, shown beside them. */
 type ReadDocument = {
@@ -96,6 +104,8 @@ const props = defineProps<{
     /** Biggest file in kilobytes: 5 MB, or less when PHP accepts less. */
     maxFileKb: number;
     quota: Quota;
+    /** The chef's own prices, oldest first: for a name used twice, the last wins. */
+    priceList: PriceListItem[];
 }>();
 
 defineOptions({
@@ -229,6 +239,32 @@ onBeforeUnmount(() => showReadDocument(null));
 
 // The prices are shown with a comma, the way a French invoice writes them.
 const toDisplay = (value: string): string => value.replace('.', ',');
+
+// The same rule as the server (SaveInvoicePrices): lower case, runs of spaces
+// reduced to one, trimmed. Accents count. The hint below is only a hint: the
+// server decides which ingredient a line updates.
+const nameKey = (name: string): string =>
+    name.replace(/\s+/g, ' ').trim().toLowerCase();
+
+const priceByName = computed(
+    () => new Map(props.priceList.map((item) => [nameKey(item.name), item])),
+);
+
+const unitLabel = (unit: Unit): string =>
+    units.find((candidate) => candidate.value === unit)?.label ?? unit;
+
+// Looked up with the name as it stands now, so it follows what the chef types:
+// a name changed to one of the list gains the hint, and loses it when changed
+// to a name the list does not know.
+const updateHint = (line: EditableLine): string | null => {
+    const known = priceByName.value.get(nameKey(line.name));
+
+    if (known === undefined) {
+        return null;
+    }
+
+    return `mise à jour, ancien prix ${toDisplay(known.price)} € pour ${toDisplay(known.purchase_quantity)} ${unitLabel(known.unit)}`;
+};
 
 // What the chef typed goes back to the server as a plain decimal text.
 const toDecimal = (value: string): string =>
@@ -805,7 +841,14 @@ const fileInputClass =
                             <Label
                                 :for="`line-${index}-selected`"
                                 class="font-medium"
-                                >Enregistrer ce prix</Label
+                                ><span
+                                    >Enregistrer ce prix<span
+                                        v-if="updateHint(line)"
+                                        class="font-normal text-muted-foreground"
+                                    >
+                                        ({{ updateHint(line) }})</span
+                                    ></span
+                                ></Label
                             >
                         </div>
 

@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Actions\SaveInvoicePrices;
 use App\Http\Requests\AnalyzeInvoiceRequest;
 use App\Http\Requests\SaveInvoicePricesRequest;
+use App\Models\Ingredient;
 use App\Models\User;
 use App\Services\AiUsage\AiQuota;
 use App\Services\InvoiceAnalysis\InvoiceAnalyzer;
+use Brick\Math\BigDecimal;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +29,31 @@ class InvoiceAnalysisController extends Controller
             'maxLength' => InvoiceAnalyzer::MAX_LENGTH,
             'maxFileKb' => InvoiceAnalyzer::maxFileKb(),
             'quota' => $quota->summaryFor($user),
+            'priceList' => self::priceList($user),
         ]);
+    }
+
+    /**
+     * The chef's own price list, so that each line can say "update, old price ..."
+     * while the chef edits its name. Names, prices and pack sizes only (no supplier,
+     * no id), and only this user's rows (BR01). Oldest first: for two ingredients
+     * with one name the last one wins, as in SaveInvoicePrices.
+     *
+     * @return list<array{name: string, price: string, purchase_quantity: string, unit: string}>
+     */
+    private static function priceList(User $user): array
+    {
+        return array_values($user->ingredients()
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Ingredient $ingredient): array => [
+                'name' => $ingredient->name,
+                'price' => $ingredient->price,
+                // "250.000" becomes "250": decimal text all the way, never a float.
+                'purchase_quantity' => BigDecimal::of($ingredient->purchase_quantity)->strippedOfTrailingZeros()->toString(),
+                'unit' => $ingredient->unit,
+            ])
+            ->all());
     }
 
     /**

@@ -39,6 +39,8 @@ Lot A4 : liste des prix et menu.
 - [x] Page `/prices`, en lecture seule : seuls les prix de l'utilisateur (BR01), triés par nom, bouton « Ajouter des prix » au-dessus de la recherche, recherche sans accents ni majuscules sur le nom et le fournisseur (27 tests dans `PriceListTest` ; écran regardé par moi sur ordinateur et à 375 px).
 - [x] Après « Enregistrer les prix cochés », on arrive sur la liste avec le message de confirmation (test dans `PriceListTest`).
 - [ ] Le message de confirmation et la liste vide regardés dans le navigateur par moi : vus seulement par le sous-agent ; ni mode clair ni vrai téléphone.
+- [x] Sur l'écran « Ajouter des prix », une ligne dont le nom est déjà dans la liste porte « (mise à jour, ancien prix X,XX € pour N unité) » ; l'étiquette suit le nom corrigé à l'écran, dans les deux sens (regardé dans le navigateur, base jetable : « Crème » sans étiquette puis « Crème fraîche » avec ; « Poivre noir moul » sans, « FARINE t55 » avec, retour à « Poivre noir moulu » avec). Un test Pest vérifie que la page reçoit la liste de l'utilisateur seul, par ordre d'identifiant (BR01). L'étiquette est un indicateur : le serveur décide de la mise à jour, avec la même règle de nom (`SaveInvoicePrices`).
+- [ ] L'étiquette « mise à jour » regardée à 375 px et en mode clair : pas fait.
 
 Lot A5 (à faire) : modifier un prix par double-clic, avec un bouton de validation.
 
@@ -78,3 +80,4 @@ Pas dans cet essai : filtre des IBAN, numéros de TVA, e-mails et téléphones ;
 - 2026-12-22 : `max_execution_time` monté de 30 à 120 s dans le `php.ini` de Herd (hors dépôt, sauvegarde faite). Coupure provoquée sur une copie de test (limite de 5 s, un vrai appel d'environ 0,002 $) : voir « Lot A3, durée d'une lecture ». Critères du lot A4 ajoutés.
 - 2026-12-22 : lignes cochées par défaut en mode fichier et « Masquez » remplacé par « Retirez » dans l'avertissement du mode fichier (`Analyze.vue`). Copie aplatie du PDF de test d'Anyssa fabriquée à côté de l'original, hors dépôt, pour supprimer le texte caché sous ses barres noires ; l'original n'est pas modifié.
 - 2026-12-22 : choix d'une liste unique, mise à jour par nom ; constats sur les doublons et le rapprochement des noms notés dans les questions ouvertes.
+- 2026-12-22 : étiquette « mise à jour, ancien prix » sur les lignes de l'écran « Ajouter des prix » (idée d'Anyssa) : la page reçoit la liste de prix de l'utilisateur et compare le nom en direct. Pas d'avertissement « facture plus ancienne que le prix actuel » : une facture plus ancienne écrase encore un prix plus récent (à décider).

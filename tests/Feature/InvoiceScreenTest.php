@@ -87,8 +87,24 @@ test('a logged-in user sees the invoice page', function () {
             ->component('invoices/Analyze')
             ->where('analysis', null)
             ->where('maxLength', InvoiceAnalyzer::MAX_LENGTH)
+            ->where('priceList', [])
             ->has('quota.remaining')
             ->has('quota.resets_on'));
+});
+
+test('the invoice page gets the price list of the user only, oldest first', function () {
+    $user = User::factory()->create();
+    screenIngredient($user, 'Beurre doux', ['unit' => 'g', 'purchase_quantity' => '250', 'price' => '2.19']);
+    screenIngredient($user, 'Farine T55');
+    screenIngredient(User::factory()->create(), 'Ingrédient d\'un autre utilisateur');
+
+    $this->actingAs($user)
+        ->get(route('invoices.analyze'))
+        ->assertInertia(fn ($page) => $page
+            ->has('priceList', 2)
+            ->where('priceList.0', ['name' => 'Beurre doux', 'price' => '2.19', 'purchase_quantity' => '250', 'unit' => 'g'])
+            ->where('priceList.1.name', 'Farine T55')
+            ->where('priceList.1.purchase_quantity', '1'));
 });
 
 test('a successful analysis shows the lines and logs one call without the invoice text', function () {

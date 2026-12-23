@@ -24,6 +24,7 @@ class DishController extends Controller
     public function index(#[CurrentUser] User $user): Response
     {
         $dishes = $user->dishes()
+            ->with('allergens')
             ->withCount([
                 'recipeItems',
                 'recipeItems as missing_prices_count' => fn ($query) => $query->where('needs_price', true),
@@ -40,6 +41,11 @@ class DishController extends Controller
                 'lines_count' => $dish->recipe_items_count,
                 'missing_prices_count' => $dish->missing_prices_count,
                 'allergens_count' => $dish->allergens_count,
+                // Shown next to the confirm button: the chef sees what they confirm.
+                'allergens' => $dish->allergens
+                    ->map(fn (DishAllergen $allergen): string => Allergen::tryFrom($allergen->allergen_code)?->label() ?? $allergen->allergen_code)
+                    ->values()
+                    ->all(),
                 'saved_on' => $dish->created_at?->translatedFormat('j F Y'),
             ]);
 

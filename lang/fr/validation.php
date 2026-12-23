@@ -201,6 +201,10 @@ return [
         'credential' => 'clé d\'accès',
         'recipe_text' => 'texte de la recette',
         'period' => 'période',
+        'week_start' => 'semaine',
+        'is_public' => 'menu public',
+        'section_name' => 'nom de la section',
+        'dish_id' => 'recette',
     ],
 
 ];

@@ -24,6 +24,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Saves the last successful analysis, read from the session (BR12).
     Route::post('recipes/drafts', [DraftDishController::class, 'store'])->name('recipes.drafts.store');
 
+    // Opens a save dish and stores the chef's correctyions (no model call).
+    Route::get('recipes/{dish}/edit', [DishController::class, 'edit'])->whereNumber('dish')->name('recipes.edit');
+    Route::put('recipes/{dish}', [DishController::class, 'update'])->whereNumber('dish')->name('recipes.update');
+
     // The chef's saved price list (read only here); prices are added from the invoice page below.
     Route::get('prices', [IngredientPriceController::class, 'index'])->name('prices.index');
 

@@ -6,7 +6,9 @@ import {
     CircleDollarSign,
     FlaskConical,
     LayoutGrid,
+    ListPlus,
     QrCode,
+    Tags,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -23,7 +25,9 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { aiProvider, aiUsage } from '@/routes/admin';
+import { analyze as invoices } from '@/routes/invoices';
 import { index as menus } from '@/routes/menus';
+import { index as prices } from '@/routes/prices';
 import { analyze, index as recipes } from '@/routes/recipes';
 import type { NavItem } from '@/types';
 
@@ -37,6 +41,16 @@ const mainNavItems: NavItem[] = [
         title: 'Analyser une recette',
         href: analyze(),
         icon: ChefHat,
+    },
+    {
+        title: 'Liste des prix',
+        href: prices(),
+        icon: Tags,
+    },
+    {
+        title: 'Ajouter des prix',
+        href: invoices(),
+        icon: ListPlus,
     },
     {
         title: 'Mes recettes',

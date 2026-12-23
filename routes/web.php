@@ -4,6 +4,8 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DishController;
 use App\Http\Controllers\DishValidationController;
 use App\Http\Controllers\DraftDishController;
+use App\Http\Controllers\IngredientPriceController;
+use App\Http\Controllers\InvoiceAnalysisController;
 use App\Http\Controllers\MenuSectionController;
 use App\Http\Controllers\MenuSectionDishController;
 use App\Http\Controllers\PublicMenuController;
@@ -47,6 +49,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('menus/{menu}/sections/{section}/dishes', [MenuSectionDishController::class, 'store'])->name('menus.sections.dishes.store');
         Route::delete('menus/{menu}/sections/{section}/dishes/{dish}', [MenuSectionDishController::class, 'destroy'])->name('menus.sections.dishes.destroy');
     });
+
+    // The chef's saved price list (read only here); prices are added from the invoice page below.
+    Route::get('prices', [IngredientPriceController::class, 'index'])->name('prices.index');
+
+    Route::get('invoices/analyze', [InvoiceAnalysisController::class, 'create'])->name('invoices.analyze');
+    // Same limit as the recipes: each analysis is a paid model call.
+    Route::post('invoices/analyze', [InvoiceAnalysisController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('invoices.analyze.store');
+    // Saves the lines the chef ticked and corrected into the price list.
+    Route::post('invoices/prices', [InvoiceAnalysisController::class, 'storePrices'])->name('invoices.prices.store');
 });
 
 require __DIR__.'/settings.php';

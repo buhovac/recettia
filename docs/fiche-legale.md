@@ -20,7 +20,7 @@
 ## Ce qu'on change dans l'application
 
 - [x] Brouillons de recettes : le texte est stocké (`dishes.recipe_text`) ; ligne « Analyse » de la page mise à jour dans la même PR. https://github.com/buhovac/recettia/issues/16
-- [ ] Menu QR public : sans cookie, sans appel à l'IA ; l'ajouter à la page (transparence IA et cookies) une fois construit. https://github.com/buhovac/recettia/issues/17
+- [x] Menu QR public (`/m/{qr_token}`) : sans cookie (route hors du groupe `web`, testé dans `tests/Feature/PublicMenuTest.php`), sans appel à l'IA ; ajouté à la page (transparence IA, cookies, traitement « Menus publics »). https://github.com/buhovac/recettia/issues/17
 - [ ] Purge automatique des anciennes lignes du journal IA : la voulons-nous, et après combien de temps ? https://github.com/buhovac/recettia/issues/18
 - [ ] Garantie du transfert vers OpenRouter (États-Unis) : vérifier ce que couvre leur DPA, envisager `zdr` / `data_collection: deny`. https://github.com/buhovac/recettia/issues/19
 - [ ] Vérifier les cookies et les requêtes dans un vrai navigateur (F12) en production avant la remise. https://github.com/buhovac/recettia/issues/20

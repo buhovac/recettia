@@ -180,6 +180,11 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                     </table>
                 </div>
                 <p>
+                    La page publique d'un menu, celle qui s'ouvre quand vous
+                    scannez un QR code, ne dépose aucun cookie et ne charge
+                    aucun script&nbsp;: elle ne figure donc pas dans ce tableau.
+                </p>
+                <p>
                     Ces cookies servent seulement à faire fonctionner le service
                     ou à retenir un réglage que vous avez choisi. C'est pourquoi
                     recettIA n'affiche pas de bandeau de consentement.
@@ -246,6 +251,27 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                 <td>
                                     OpenRouter, Inc. (États-Unis) et le
                                     fournisseur du modèle d'IA
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Menus publics (QR code)</th>
+                                <td>
+                                    Nom du menu, semaine, sections, noms des
+                                    plats validés et leurs allergènes. Jamais le
+                                    texte de la recette, les quantités ni les
+                                    prix. Le visiteur qui scanne le QR code ne
+                                    donne aucune donnée et ne reçoit aucun
+                                    cookie.
+                                </td>
+                                <td>Exécution du contrat</td>
+                                <td>
+                                    Visible par toute personne qui a le lien
+                                    tant que vous laissez le menu public.
+                                    Supprimé avec le menu ou avec votre compte.
+                                </td>
+                                <td>
+                                    Toute personne qui a le lien ou le QR
+                                    code&nbsp;; l'hébergeur Hetzner
                                 </td>
                             </tr>
                             <tr>
@@ -369,6 +395,14 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                     <strong>Vérifiez toujours les allergènes vous-même</strong>
                     avant de les communiquer à vos clients. recettIA ne remplace
                     pas votre vérification.
+                </p>
+
+                <h3>Le menu QR n'utilise pas l'IA</h3>
+                <p>
+                    La page qu'ouvrent vos clients en scannant le QR code lit
+                    seulement notre base de données. Elle n'appelle jamais le
+                    modèle d'IA et ne montre que des plats dont vous avez
+                    confirmé les allergènes.
                 </p>
 
                 <h3>Des limites d'usage</h3>

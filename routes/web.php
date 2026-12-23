@@ -24,7 +24,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Saves the last successful analysis, read from the session (BR12).
     Route::post('recipes/drafts', [DraftDishController::class, 'store'])->name('recipes.drafts.store');
 
-    // Opens a save dish and stores the chef's correctyions (no model call).
+    // Opens a save dish and stores the chef's corrections (no model call).
     Route::get('recipes/{dish}/edit', [DishController::class, 'edit'])->whereNumber('dish')->name('recipes.edit');
     Route::put('recipes/{dish}', [DishController::class, 'update'])->whereNumber('dish')->name('recipes.update');
 

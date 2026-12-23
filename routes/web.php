@@ -50,6 +50,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('menus/{menu}/sections/{section}/dishes/{dish}', [MenuSectionDishController::class, 'destroy'])->name('menus.sections.dishes.destroy');
     });
 
+    // Opens a save dish and stores the chef's corrections (no model call).
+    Route::get('recipes/{dish}/edit', [DishController::class, 'edit'])->whereNumber('dish')->name('recipes.edit');
+    Route::put('recipes/{dish}', [DishController::class, 'update'])->whereNumber('dish')->name('recipes.update');
+
     // The chef's saved price list (read only here); prices are added from the invoice page below.
     Route::get('prices', [IngredientPriceController::class, 'index'])->name('prices.index');
 

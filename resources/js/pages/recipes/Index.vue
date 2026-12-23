@@ -4,7 +4,7 @@ import DishValidationController from '@/actions/App/Http/Controllers/DishValidat
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { analyze, index } from '@/routes/recipes';
+import { analyze, edit, index } from '@/routes/recipes';
 
 type DishRow = {
     id: number;
@@ -71,7 +71,11 @@ const plural = (count: number, one: string, many: string): string =>
                 class="flex flex-col gap-1 px-3 py-3 text-sm"
             >
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-medium">{{ dish.name }}</span>
+                    <Link
+                        :href="edit(dish.id)"
+                        class="font-medium underline underline-offset-4 hover:no-underline"
+                        >{{ dish.name }}</Link
+                    >
                     <Badge
                         :variant="
                             dish.status === 'draft' ? 'secondary' : 'default'

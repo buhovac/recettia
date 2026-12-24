@@ -1,10 +1,10 @@
 ---
 id: AN-006
 titre: Essai : de la facture fournisseur à la liste de prix (étape 4)
-statut: en revue
+statut: en cours
 branche: experiment/invoice-to-price-list
 créé: 2026-12-15
-mis-à-jour: 2026-12-22
+mis-à-jour: 2026-12-24
 ---
 
 ## Contexte
@@ -83,3 +83,5 @@ Pas dans cet essai : filtre des IBAN, numéros de TVA, e-mails et téléphones ;
 - 2026-12-22 : choix d'une liste unique, mise à jour par nom ; constats sur les doublons et le rapprochement des noms notés dans les questions ouvertes.
 - 2026-12-22 : étiquette « mise à jour, ancien prix » sur les lignes de l'écran « Ajouter des prix » (idée d'Anyssa) : la page reçoit la liste de prix de l'utilisateur et compare le nom en direct. Pas d'avertissement « facture plus ancienne que le prix actuel » : une facture plus ancienne écrase encore un prix plus récent (à décider).
 - 2026-12-22 : PR ouverte pour relecture. Option B (relier une ligne de recette sans prix à un ingrédient de la liste) mise de côté : elle demande une page du plat qui n'existe pas encore, et on ne sait pas si c'est la part d'Anyssa. TVA et remises notées dans les questions ouvertes, à traiter plus tard.
+- 2026-12-22 : PR #30 fusionnée dans `main` par Marko. Le ticket reste « en cours » : trois critères ne sont pas regardés (document à côté des lignes, message de confirmation et liste vide dans le navigateur, étiquette « mise à jour » à 375 px et en mode clair).
+- 2026-12-24 : l'option B (relier une ligne de recette sans prix à un ingrédient de la liste) est faite dans AN-008, sur la fiche du plat.

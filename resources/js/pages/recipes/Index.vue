@@ -4,7 +4,7 @@ import DishValidationController from '@/actions/App/Http/Controllers/DishValidat
 import Heading from '@/components/Heading.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { analyze, edit, index } from '@/routes/recipes';
+import { analyze, edit, index, show } from '@/routes/recipes';
 
 type DishRow = {
     id: number;
@@ -115,8 +115,9 @@ const plural = (count: number, one: string, many: string): string =>
                             : 'aucun des 14 allergènes réglementaires'
                     }}
                 </p>
-                <div v-if="dish.status === 'draft'">
+                <div class="flex flex-wrap items-center gap-3">
                     <Button
+                        v-if="dish.status === 'draft'"
                         type="button"
                         size="sm"
                         variant="outline"
@@ -124,6 +125,11 @@ const plural = (count: number, one: string, many: string): string =>
                     >
                         J'ai vérifié : confirmer les allergènes
                     </Button>
+                    <Link
+                        :href="show(dish.id)"
+                        class="font-medium underline underline-offset-4 hover:no-underline"
+                        >Fiche et coût</Link
+                    >
                 </div>
             </li>
         </ul>

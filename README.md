@@ -144,16 +144,16 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 - [x] JSON validation (schema + business rules) before anything is stored
 - [x] "Save as draft" button on the analysis result (nothing is stored without it)
 - [x] "My recipes" area: drafts, validated recipes and menus
-- [ ] Draft correction, then validation once the chef has confirmed the allergens (validation done; correction to do)
-- [x] Ingredient matching against the price list, unmatched ingredients flagged
-- [ ] Food cost per portion, target margin, suggested selling price
-- [ ] Technical sheet per dish
+- [x] Draft correction (`/recipes/{dish}/edit`), then validation once the chef has confirmed the allergens
+- [x] Ingredient matching against the price list, unmatched ingredients flagged and linked by hand from the dish sheet
+- [x] Food cost per portion, target margin, suggested selling price (see [The dish sheet](#the-dish-sheet))
+- [x] Technical sheet per dish, printable from the browser (see [The dish sheet](#the-dish-sheet))
 - [x] Public QR menu filterable by allergen, with no AI call
 
 **O2 · Business data**
 - [ ] `Dish`, `DishAllergen`, `Ingredient`, `RecipeItem`, `MenuSection`, `WeeklyMenu` with foreign keys
 - [ ] Form Request validation on every write
-- [ ] Demo seeders (restaurant, price list, dishes, weekly menu)
+- [ ] Demo seeders (restaurant, price list, dishes, weekly menu): price list and dishes are done by `DemoKitchenSeeder`, the weekly menu is still to do
 
 **O3 · Accounts and access**
 - [x] Registration, login, logout, password reset (provided by the Laravel Vue starter kit, Fortify)
@@ -266,6 +266,18 @@ food_cost_ratio  = cost_per_portion / selling_price
 ```
 
 `waste_pct` is a percentage, from 0 to below 100 (BR06). `target_margin` is a percentage too (70 means 70 %), as confirmed by stage 1, which created the column. A price is for one pack: `price` euros for `purchase_quantity` of `unit` (for example 2.19 for 250 g). Units convert within mass (g, kg) and volume (ml, cl, l) only; grams are never converted to millilitres. A line without a price, or measured in another kind of unit than its price, makes the cost incomplete and no selling price is suggested (BR13). The formulas live in `app/Services/FoodCost/FoodCostCalculator.php`, with unit tests in `tests/Unit/FoodCost/`.
+
+### The dish sheet
+
+`GET /recipes/{dish}` (route `recipes.show`, link "Fiche et coût" in "Mes recettes") shows one dish from the first draft on, to its owner only (403 otherwise, BR01). It lists each line with its net and gross quantity, waste, linked price and cost, then the known total, the cost per portion, the advised selling price and the food cost ratio. Every amount comes from `FoodCostCalculator`: the page only formats texts, and the model is never called (BR08).
+
+- **Incomplete cost.** A line without a price, or in another kind of unit than its price, is flagged. The totals then cover the known lines only, the cost per portion is labelled partial, and no selling price is advised (BR13). With no priced line at all, the totals show a dash instead of "0,00 €".
+- **Target margin.** The chef types a percentage (`PUT recipes/{dish}/margin`; a comma is accepted, from 0 to 99.99, empty removes it). It is stored in `dishes.target_margin`, which already existed: the chef does not type a selling price, the code computes the advised one. Changing the margin does not send a validated dish back to draft (BR04 is about ingredients and allergens).
+- **Linking a line by hand.** Recipe lines are linked to the price list by exact name when a draft is saved, so "cream" does not find "crème". On the sheet the chef picks a price from the own list for a line (`PUT recipes/{dish}/lines/{recipeItem}/price`), changes it, or unlinks it. The price and the dish must belong to the chef, and a price is not an allergen, so a validated dish stays validated. The link survives a later save from the edit page as long as the line name does not change.
+- **Draft banner.** A draft shows "allergens not confirmed", and this banner is printed too.
+- **Printing.** The "Imprimer la fiche" button calls the browser's print dialog (Save as PDF works too). On paper only the sheet remains, in dark text on white even when the screen is in dark mode.
+
+For a demonstration from an empty database, `php artisan db:seed --class=DemoKitchenSeeder` creates a demo chef (`demo-chef@example.test`, password: see `AiUsageDemoSeeder::PASSWORD`), a price list of 12 ingredients and four dishes in different states: complete and validated, a draft with two lines to link by hand, a unit mismatch, and a complete draft. Running it again resets the demo chef's dishes and ingredients and nothing else. It refuses to run in production.
 
 ---
 

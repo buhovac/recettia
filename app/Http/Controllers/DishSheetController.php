@@ -67,7 +67,30 @@ class DishSheetController extends Controller
                 'selling_price' => $cost['selling_price'],
                 'food_cost_ratio' => $cost['food_cost_ratio'],
             ],
+            'price_list' => $this->priceList($user),
         ]);
+    }
+
+    /**
+     * The chef's own price list, for the "link to a price" choice. Only the
+     * user's rows are read (BR01).
+     *
+     * @return list<array{id: int, name: string, price_text: string}>
+     */
+    private function priceList(User $user): array
+    {
+        $ingredients = $user->ingredients()
+            ->orderBy('name')
+            ->orderBy('id')
+            ->get();
+
+        return array_values($ingredients
+            ->map(fn (Ingredient $ingredient): array => [
+                'id' => $ingredient->id,
+                'name' => $ingredient->name,
+                'price_text' => self::packPrice($ingredient),
+            ])
+            ->all());
     }
 
     /**
@@ -85,6 +108,8 @@ class DishSheetController extends Controller
 
         return [
             'id' => $item->id,
+            // The link to the price list, set by name or by hand; null when none.
+            'ingredient_id' => $item->ingredient_id,
             'name' => $item->raw_name,
             'quantity' => self::decimal($item->quantity),
             'unit' => $item->unit,
@@ -103,10 +128,14 @@ class DishSheetController extends Controller
      */
     private static function priceText(?Ingredient $ingredient): ?string
     {
-        if ($ingredient === null) {
-            return null;
-        }
+        return $ingredient === null ? null : self::packPrice($ingredient);
+    }
 
+    /**
+     * The price of one pack of an ingredient: "2,19 € pour 250 g".
+     */
+    private static function packPrice(Ingredient $ingredient): string
+    {
         $price = str_replace('.', ',', $ingredient->price);
         $pack = self::decimal($ingredient->purchase_quantity);
 

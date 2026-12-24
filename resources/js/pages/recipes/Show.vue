@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import DishMarginController from '@/actions/App/Http/Controllers/DishMarginController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import LinePriceLink from '@/components/recipes/LinePriceLink.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +17,8 @@ type LineStatus = 'priced' | 'missing_price' | 'unit_mismatch';
 
 type Line = {
     id: number;
+    /** The price of the list this line is linked to, or null. */
+    ingredient_id: number | null;
     name: string;
     /** Net quantity, decimal text without useless zeros, for example "320". */
     quantity: string;
@@ -60,6 +63,8 @@ const props = defineProps<{
         /** A fraction, for example "0.3000" for 30 %. */
         food_cost_ratio: string | null;
     };
+    /** The chef's price list, by name, to link a line by hand. */
+    price_list: { id: number; name: string; price_text: string }[];
 }>();
 
 defineOptions({
@@ -287,6 +292,12 @@ const linkClass = 'underline underline-offset-4 hover:no-underline';
                                 row.status_label
                             }}</Badge>
                         </div>
+                        <LinePriceLink
+                            id-prefix="card"
+                            :dish-id="dish.id"
+                            :line="row"
+                            :price-list="price_list"
+                        />
                     </li>
                 </ul>
 
@@ -381,6 +392,13 @@ const linkClass = 'underline underline-offset-4 hover:no-underline';
                                             >Aucun prix lié</span
                                         >
                                     </template>
+                                    <LinePriceLink
+                                        class="mt-2"
+                                        id-prefix="row"
+                                        :dish-id="dish.id"
+                                        :line="row"
+                                        :price-list="price_list"
+                                    />
                                 </td>
                                 <td
                                     class="px-3 py-2 text-right align-top tabular-nums"

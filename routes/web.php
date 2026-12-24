@@ -12,6 +12,7 @@ use App\Http\Controllers\MenuSectionController;
 use App\Http\Controllers\MenuSectionDishController;
 use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\RecipeAnalysisController;
+use App\Http\Controllers\RecipeItemPriceController;
 use App\Http\Controllers\WeeklyMenuController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
@@ -59,6 +60,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('recipes/{dish}', [DishSheetController::class, 'show'])->whereNumber('dish')->name('recipes.show');
     // Saves (or removes) the target margin typed on the sheet; the dish status is not touched.
     Route::put('recipes/{dish}/margin', [DishMarginController::class, 'update'])->whereNumber('dish')->name('recipes.margin.update');
+    // Links a line to a price of the chef's list by hand, or unlinks it. Scoped: the line must belong to the dish.
+    Route::scopeBindings()->put('recipes/{dish}/lines/{recipeItem}/price', [RecipeItemPriceController::class, 'update'])
+        ->whereNumber(['dish', 'recipeItem'])
+        ->name('recipes.lines.price.update');
 
     // The chef's saved price list (read only here); prices are added from the invoice page below.
     Route::get('prices', [IngredientPriceController::class, 'index'])->name('prices.index');

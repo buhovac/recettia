@@ -4,6 +4,7 @@ use App\Ai\Agents\PriceLookupAgent;
 use App\Enums\AiCallOutcome;
 use App\Models\AiCallLog;
 use App\Models\Ingredient;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -24,14 +25,19 @@ function commandFixture(string $name): array
 }
 
 /**
+ * The search answers; the prices API answers a request on a product with the prices,
+ * and a request on a category (the Belgian products of the category of the ingredient)
+ * with the category answer, which is empty unless given.
+ *
  * @param  array<string, mixed>  $search
  * @param  array<string, mixed>  $prices
+ * @param  array<string, mixed>|null  $categoryPrices
  */
-function fakeOpenPricesAnswers(array $search, array $prices): void
+function fakeOpenPricesAnswers(array $search, array $prices, ?array $categoryPrices = null): void
 {
     Http::fake([
         'search.openfoodfacts.org/*' => Http::response($search),
-        'prices.openfoodfacts.org/*' => Http::response($prices),
+        'prices.openfoodfacts.org/*' => fn (Request $request) => Http::response(isset($request['product__categories_tags__contains']) ? ($categoryPrices ?? ['items' => []]) : $prices),
     ]);
 }
 
@@ -48,6 +54,8 @@ test('prices:lookup prints the proposal, its source, link, date and credit, and 
         ->expectsOutputToContain('Open Prices')
         ->expectsOutputToContain('https://prices.openfoodfacts.org/products/3199242018014')
         ->expectsOutputToContain('01/12/2026')
+        // No Belgian product in the categories: the search was widened.
+        ->expectsOutputToContain('Étape : Recherche élargie : aucun produit belge trouvé par catégorie')
         ->doesntExpectOutputToContain("DONNÉES D'EXEMPLE")
         ->assertExitCode(0);
 
@@ -78,8 +86,8 @@ test('prices:lookup says clearly when no candidate fits, and succeeds', function
         ->expectsOutputToContain('Ce sont des plats préparés.')
         ->assertExitCode(0);
 
-    // Only the search was made: no price was read.
-    Http::assertSentCount(1);
+    // The search and the 3 categories (empty) were asked: no price was read.
+    Http::assertSentCount(4);
 });
 
 test('prices:lookup says clearly when the product has no Belgian price, and succeeds', function () {
@@ -91,6 +99,73 @@ test('prices:lookup says clearly when the product has no Belgian price, and succ
         ->assertExitCode(0);
 });
 
+test('prices:lookup says which Belgian category the product was chosen from', function () {
+    fakeOpenPricesAnswers(commandFixture('search_butter.json'), commandFixture('prices_butter.json'), commandFixture('prices_by_category_butter.json'));
+    PriceLookupAgent::fake([['product_code' => '5400000000017', 'reason' => 'Beurre nature.']])->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
+        ->expectsOutputToContain('Étape : Produits belges de la catégorie « en:unsalted-butters »')
+        ->expectsOutputToContain('Bio Butter (code 5400000000017)')
+        ->expectsOutputToContain('2,50 EUR pour 100 g')
+        ->doesntExpectOutputToContain('Recherche élargie')
+        ->assertExitCode(0);
+
+    PriceLookupAgent::assertPromptedTimes(1);
+    expect(AiCallLog::count())->toBe(1);
+});
+
+test('prices:lookup says the Belgian products did not fit and the search was widened', function () {
+    fakeOpenPricesAnswers(commandFixture('search_butter.json'), commandFixture('prices_butter.json'), commandFixture('prices_by_category_butter.json'));
+    PriceLookupAgent::fake([
+        ['product_code' => null, 'reason' => 'Rien de belge ne convient.'],
+        ['product_code' => '3199242018014', 'reason' => 'Beurre nature, format courant.'],
+    ])->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
+        ->expectsOutputToContain('Étape : Recherche élargie : aucun produit belge ne convenait (catégorie essayée : « en:unsalted-butters »)')
+        ->expectsOutputToContain('Beurre doux (code 3199242018014)')
+        ->expectsOutputToContain('2,50 EUR pour 100 g')
+        ->doesntExpectOutputToContain('Produits belges de la catégorie')
+        ->assertExitCode(0);
+
+    PriceLookupAgent::assertPromptedTimes(2);
+    expect(AiCallLog::count())->toBe(2);
+});
+
+test('prices:lookup also says it when nothing fits at either stage', function () {
+    fakeOpenPricesAnswers(commandFixture('search_butter.json'), commandFixture('empty_prices.json'), commandFixture('prices_by_category_butter.json'));
+    PriceLookupAgent::fake([
+        ['product_code' => null, 'reason' => 'Rien de belge ne convient.'],
+        ['product_code' => null, 'reason' => 'Ce sont des plats préparés.'],
+    ])->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
+        ->expectsOutputToContain('Aucun des produits trouvés ne correspond à « beurre »')
+        ->expectsOutputToContain('Ce sont des plats préparés.')
+        ->expectsOutputToContain('Étape : Recherche élargie : aucun produit belge ne convenait (catégorie essayée : « en:unsalted-butters »)')
+        ->assertExitCode(0);
+});
+
+test('prices:lookup prints no stage line when the model was not consulted', function () {
+    fakeOpenPricesAnswers(commandFixture('empty_search.json'), commandFixture('empty_prices.json'));
+    PriceLookupAgent::fake()->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'ingrédient introuvable'])
+        ->doesntExpectOutputToContain('Étape :')
+        ->assertExitCode(0);
+});
+
+test('prices:lookup prints no stage line when the model failed, and does not widen the search', function () {
+    fakeOpenPricesAnswers(commandFixture('search_butter.json'), commandFixture('prices_butter.json'), commandFixture('prices_by_category_butter.json'));
+    PriceLookupAgent::fake(fn () => throw RateLimitedException::forProvider('openrouter', 429))->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
+        ->doesntExpectOutputToContain('Étape :')
+        ->assertExitCode(1);
+
+    PriceLookupAgent::assertPromptedTimes(1);
+});
+
 test('prices:lookup --sample uses made-up data, says so, and touches no network', function () {
     PriceLookupAgent::fake([['product_code' => '0000000000001', 'reason' => 'Beurre nature.']])->preventStrayPrompts();
 
@@ -99,6 +174,7 @@ test('prices:lookup --sample uses made-up data, says so, and touches no network'
         ->expectsOutputToContain('Beurre doux (exemple)')
         ->expectsOutputToContain("DONNÉES D'EXEMPLE, pas de vrais prix")
         ->expectsOutputToContain('2,49 EUR pour 250 g')
+        ->expectsOutputToContain('Étape : Produits belges de la catégorie « en:butters »')
         ->doesntExpectOutputToContain('Source : Open Prices')
         ->assertExitCode(0);
 
@@ -137,8 +213,9 @@ test('prices:lookup fails when the model picks a code that was not offered', fun
         ->expectsOutputToContain('absent de la liste')
         ->assertExitCode(1);
 
-    // Only the search was made: the invented code never reached the prices API.
-    Http::assertSentCount(1);
+    // The search and the 3 categories (empty) were asked: the invented code never reached the prices API for a product.
+    Http::assertSentCount(4);
+    Http::assertNotSent(fn (Request $request) => isset($request['product_code']));
 });
 
 test('prices:lookup refuses an empty or too long name before anything is called', function (string $name) {

@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Services\PriceLookup\OpenPricesSource;
+use App\Services\PriceLookup\PriceLookupResult;
 use App\Services\PriceLookup\PriceLookupService;
+use App\Services\PriceLookup\PriceLookupStage;
 use App\Services\PriceLookup\PriceLookupStatus;
 use App\Services\PriceLookup\PriceSuggestion;
 use App\Services\PriceLookup\SamplePriceSource;
@@ -13,8 +15,8 @@ use Illuminate\Console\Command;
 
 /**
  * Proposes the price of ONE ingredient from Open Prices and prints it. Nothing is
- * saved. It makes one real model call (real cost) unless there is no product to
- * choose from: run it by hand, never from a test or a scheduler.
+ * saved. It makes one or two real model calls (real cost) unless there is no
+ * product to choose from: run it by hand, never from a test or a scheduler.
  */
 #[Signature('prices:lookup {ingredient : Ingredient name, for example "beurre"} {--sample : Use made-up sample data instead of Open Prices}')]
 #[Description("Propose le prix d'un ingrédient depuis Open Prices (appel réel au modèle, rien n'est enregistré)")]
@@ -36,12 +38,13 @@ class LookupPrice extends Command
             $this->components->warn("DONNÉES D'EXEMPLE : ce ne sont pas de vrais prix.");
         }
 
-        $this->components->info('Appel réel au modèle '.config('ai.providers.openrouter.models.text.default').' (il choisit le produit, jamais le prix)...');
+        $this->components->info('Appel réel au modèle '.config('ai.providers.openrouter.models.text.default').' (1 ou 2 appels ; il choisit le produit, jamais le prix)...');
 
         $result = $service->lookup($ingredient, $sample ? new SamplePriceSource : new OpenPricesSource);
 
         if ($result->suggestion !== null) {
             $this->printSuggestion($result->suggestion);
+            $this->printStage($result);
 
             return self::SUCCESS;
         }
@@ -62,7 +65,26 @@ class LookupPrice extends Command
             $this->line('Raison du modèle : '.$result->reason);
         }
 
+        $this->printStage($result);
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Which list of products the model chose from, and whether the Belgian one failed.
+     */
+    private function printStage(PriceLookupResult $result): void
+    {
+        $line = match (true) {
+            $result->stage === PriceLookupStage::BelgianCategory => "Produits belges de la catégorie « {$result->categoryTag} »",
+            $result->stage === PriceLookupStage::Widened && $result->categoryTag !== null => "Recherche élargie : aucun produit belge ne convenait (catégorie essayée : « {$result->categoryTag} »)",
+            $result->stage === PriceLookupStage::Widened => 'Recherche élargie : aucun produit belge trouvé par catégorie',
+            default => null,
+        };
+
+        if ($line !== null) {
+            $this->line('Étape : '.$line);
+        }
     }
 
     private function printSuggestion(PriceSuggestion $suggestion): void

@@ -35,6 +35,9 @@ class OpenPricesSource implements PriceLookupSource
     // How many recent prices are read to find a usable one.
     private const PRICE_PAGE_SIZE = 10;
 
+    // How many recent prices of a category are read to list its products (one request).
+    private const CATEGORY_PAGE_SIZE = 50;
+
     // A category tag as Open Food Facts writes it: language, colon, lowercase words.
     private const CATEGORY_TAG_PATTERN = '/^[a-z]{2}:[a-z0-9-]{1,80}$/D';
 
@@ -69,6 +72,51 @@ class OpenPricesSource implements PriceLookupSource
         }
 
         return array_slice($candidates, 0, $limit);
+    }
+
+    /**
+     * One request on the latest Belgian prices of the category: the products are read
+     * from the price lines themselves, the most recent line of a product first.
+     * Only the category filter works there: a filter on the product name is ignored.
+     *
+     * @return list<ProductCandidate>
+     */
+    public function belgianProductsInCategory(string $categoryTag, int $limit = 10): array
+    {
+        if ($limit < 1 || preg_match(self::CATEGORY_TAG_PATTERN, $categoryTag) !== 1) {
+            return [];
+        }
+
+        $response = $this->get(self::PRICES_URL, [
+            'location__osm_address_country_code' => 'BE',
+            'product__categories_tags__contains' => $categoryTag,
+            'price_is_discounted' => 'false',
+            'order_by' => '-date,-created',
+            'size' => self::CATEGORY_PAGE_SIZE,
+        ], 'Open Prices');
+
+        $items = $response->json('items');
+
+        if (! is_array($items) || ! array_is_list($items)) {
+            throw PriceSourceUnavailable::unexpectedResponse('Open Prices');
+        }
+
+        $candidates = [];
+
+        foreach ($items as $item) {
+            $candidate = $this->candidateFromPrice($item);
+
+            // The first line of a product is its most recent one: later lines are not read.
+            if ($candidate !== null && ! array_key_exists($candidate->code, $candidates)) {
+                $candidates[$candidate->code] = $candidate;
+            }
+
+            if (count($candidates) === $limit) {
+                break;
+            }
+        }
+
+        return array_values($candidates);
     }
 
     public function latestBelgianPrice(string $productCode): ?PriceObservation
@@ -144,6 +192,27 @@ class OpenPricesSource implements PriceLookupSource
             $this->text($hit['quantity'] ?? null),
             $this->categoriesFrom($hit['categories'] ?? null),
         );
+    }
+
+    /**
+     * A product read from a price line: the line carries a copy of the product's
+     * data, with its category tags under another name than the search uses.
+     */
+    private function candidateFromPrice(mixed $item): ?ProductCandidate
+    {
+        if (! is_array($item) || ($item['price_is_discounted'] ?? false) === true) {
+            return null;
+        }
+
+        $product = is_array($item['product'] ?? null) ? $item['product'] : [];
+
+        return $this->candidateFrom([
+            'code' => $item['product_code'] ?? null,
+            'product_name' => $this->text($product['product_name'] ?? null) ?? $item['product_name'] ?? null,
+            'brands' => $product['brands'] ?? null,
+            'quantity' => $product['quantity'] ?? null,
+            'categories' => $product['categories_tags'] ?? null,
+        ]);
     }
 
     /**

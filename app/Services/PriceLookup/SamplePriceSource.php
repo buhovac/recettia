@@ -53,11 +53,36 @@ class SamplePriceSource implements PriceLookupSource
 
         foreach (self::PRODUCTS as $code => $product) {
             if (array_intersect($words, $product['words']) !== []) {
-                $candidates[] = new ProductCandidate((string) $code, $product['name'], $product['brand'], $product['quantity'], $product['categories']);
+                $candidates[] = $this->candidateFor((string) $code);
             }
         }
 
         return array_slice($candidates, 0, $limit);
+    }
+
+    /**
+     * Every sample product is "Belgian": the ones whose categories contain the tag.
+     *
+     * @return list<ProductCandidate>
+     */
+    public function belgianProductsInCategory(string $categoryTag, int $limit = 10): array
+    {
+        $candidates = [];
+
+        foreach (self::PRODUCTS as $code => $product) {
+            if (in_array($categoryTag, $product['categories'], true)) {
+                $candidates[] = $this->candidateFor((string) $code);
+            }
+        }
+
+        return array_slice($candidates, 0, max(0, $limit));
+    }
+
+    private function candidateFor(string $code): ProductCandidate
+    {
+        $product = self::PRODUCTS[$code];
+
+        return new ProductCandidate($code, $product['name'], $product['brand'], $product['quantity'], $product['categories']);
     }
 
     public function latestBelgianPrice(string $productCode): ?PriceObservation

@@ -5,7 +5,7 @@ namespace App\Services\PriceLookup;
 /**
  * Where product candidates and shelf prices come from.
  *
- * Both methods may throw PriceSourceUnavailable. A price is never guessed: a
+ * Every method may throw PriceSourceUnavailable. A price is never guessed: a
  * product without a usable Belgian price gives null.
  */
 interface PriceLookupSource
@@ -16,6 +16,15 @@ interface PriceLookupSource
      * @return list<ProductCandidate>
      */
     public function findProducts(string $query, int $limit = 10): array;
+
+    /**
+     * Distinct products of a category (an Open Food Facts tag such as "en:butters")
+     * that have at least one price recorded in Belgium, not a promotion. The one
+     * priced most recently comes first. The price itself is read later, by code.
+     *
+     * @return list<ProductCandidate>
+     */
+    public function belgianProductsInCategory(string $categoryTag, int $limit = 10): array;
 
     /**
      * The most recent usable price recorded in Belgium for a product code.

@@ -18,11 +18,19 @@ final readonly class PriceLookupResult
         public ?ProductCandidate $product = null,
         // Technical detail of a failure, for the person running the command.
         public ?string $detail = null,
+        // Which list the model was last consulted on. Null when it was not consulted or failed.
+        public ?PriceLookupStage $stage = null,
+        /**
+         * The category tag of the Belgian list the model was shown. With the Belgian stage
+         * this list gave the result; with the widened stage it is the list that did not
+         * (null when the Belgian stage found no product at all).
+         */
+        public ?string $categoryTag = null,
     ) {}
 
-    public static function found(PriceSuggestion $suggestion): self
+    public static function found(PriceSuggestion $suggestion, ?PriceLookupStage $stage = null, ?string $categoryTag = null): self
     {
-        return new self(PriceLookupStatus::Found, $suggestion->ingredientName, $suggestion, reason: $suggestion->reason);
+        return new self(PriceLookupStatus::Found, $suggestion->ingredientName, $suggestion, reason: $suggestion->reason, stage: $stage, categoryTag: $categoryTag);
     }
 
     public static function noProduct(string $ingredient): self
@@ -30,14 +38,14 @@ final readonly class PriceLookupResult
         return new self(PriceLookupStatus::NoProduct, $ingredient);
     }
 
-    public static function noMatch(string $ingredient, string $reason): self
+    public static function noMatch(string $ingredient, string $reason, ?PriceLookupStage $stage = null, ?string $categoryTag = null): self
     {
-        return new self(PriceLookupStatus::NoMatch, $ingredient, reason: $reason);
+        return new self(PriceLookupStatus::NoMatch, $ingredient, reason: $reason, stage: $stage, categoryTag: $categoryTag);
     }
 
-    public static function noPrice(string $ingredient, ProductCandidate $product, string $reason): self
+    public static function noPrice(string $ingredient, ProductCandidate $product, string $reason, ?PriceLookupStage $stage = null, ?string $categoryTag = null): self
     {
-        return new self(PriceLookupStatus::NoPrice, $ingredient, reason: $reason, product: $product);
+        return new self(PriceLookupStatus::NoPrice, $ingredient, reason: $reason, product: $product, stage: $stage, categoryTag: $categoryTag);
     }
 
     public static function modelFailure(string $ingredient, AiCallOutcome $outcome, ?string $detail = null): self

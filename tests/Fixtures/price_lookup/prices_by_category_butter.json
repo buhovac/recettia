@@ -1,0 +1,148 @@
+{
+    "_note": "Built for the tests on the structure of a real Open Prices answer (GET /api/v1/prices with location__osm_address_country_code=BE and product__categories_tags__contains=en:butters, seen on 2026-12-24: items, page, pages, size, total; category tags under product.categories_tags). Every value is made up: names, brands, prices, dates and codes (shaped like Belgian barcodes, not checked to exist). Newest line first. Lines 2, 3, 5 and 7 are not usable: a promotion, a code that is not a barcode, a product without a name, a line that is not an object. Line 6 repeats the product of line 1 with an older date.",
+    "items": [
+        {
+            "id": 101,
+            "type": "PRODUCT",
+            "product_code": "5400000000017",
+            "product_name": null,
+            "product": {
+                "code": "5400000000017",
+                "product_name": "Bio Butter",
+                "brands": "Delhaize",
+                "product_quantity": 250,
+                "product_quantity_unit": "g",
+                "quantity": "250g",
+                "categories_tags": ["en:dairies", "en:fats", "en:butters"]
+            },
+            "price": 3.95,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "location": {
+                "osm_name": "Magasin Exemple",
+                "osm_address_city": "Bruxelles",
+                "osm_address_country_code": "BE"
+            },
+            "date": "2026-10-18",
+            "created": "2026-10-19T09:00:00Z"
+        },
+        {
+            "id": 102,
+            "type": "PRODUCT",
+            "product_code": "5400000000024",
+            "product": {
+                "code": "5400000000024",
+                "product_name": "Beurre en promotion",
+                "brands": "Marque Exemple",
+                "quantity": "250g",
+                "categories_tags": ["en:dairies", "en:butters"]
+            },
+            "price": 1.99,
+            "price_is_discounted": true,
+            "price_per": null,
+            "currency": "EUR",
+            "date": "2026-10-17",
+            "created": "2026-10-17T09:00:00Z"
+        },
+        {
+            "id": 103,
+            "type": "PRODUCT",
+            "product_code": "not-a-barcode",
+            "product": {
+                "code": "not-a-barcode",
+                "product_name": "Ligne illisible",
+                "categories_tags": ["en:butters"]
+            },
+            "price": 2.1,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "date": "2026-10-16",
+            "created": "2026-10-16T09:00:00Z"
+        },
+        {
+            "id": 104,
+            "type": "PRODUCT",
+            "product_code": "5400000000031",
+            "product_name": "Beurre demi-sel",
+            "product": {
+                "code": "5400000000031",
+                "quantity": "250 g",
+                "categories_tags": [
+                    "en:dairies",
+                    "en:butters",
+                    "en:salted-butters"
+                ]
+            },
+            "price": 3.2,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "date": "2026-10-15",
+            "created": "2026-10-15T09:00:00Z"
+        },
+        {
+            "id": 105,
+            "type": "PRODUCT",
+            "product_code": "5400000000048",
+            "product": {
+                "code": "5400000000048",
+                "categories_tags": ["en:butters"]
+            },
+            "price": 2.8,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "date": "2026-09-20",
+            "created": "2026-09-20T09:00:00Z"
+        },
+        {
+            "id": 106,
+            "type": "PRODUCT",
+            "product_code": "5400000000017",
+            "product": {
+                "code": "5400000000017",
+                "product_name": "Bio Butter (older line)",
+                "brands": "Delhaize",
+                "quantity": "250g",
+                "categories_tags": ["en:dairies", "en:fats", "en:butters"]
+            },
+            "price": 3.79,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "date": "2026-09-02",
+            "created": "2026-09-02T09:00:00Z"
+        },
+        "not an object",
+        {
+            "id": 108,
+            "type": "PRODUCT",
+            "product_code": "5400000000055",
+            "product": {
+                "code": "5400000000055",
+                "product_name": "Beurre doux",
+                "brands": "Boni",
+                "product_quantity": 250,
+                "product_quantity_unit": "g",
+                "quantity": "250g",
+                "categories_tags": [
+                    "en:dairies",
+                    "en:butters",
+                    "en:unsalted-butters"
+                ]
+            },
+            "price": 2.89,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "date": "2026-08-20",
+            "created": "2026-08-20T09:00:00Z"
+        }
+    ],
+    "page": 1,
+    "pages": 1,
+    "size": 50,
+    "total": 8
+}

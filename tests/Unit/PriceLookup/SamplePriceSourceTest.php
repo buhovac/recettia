@@ -106,3 +106,41 @@ test('a suggestion built from sample data says so everywhere and never claims Op
             'product_url' => null,
         ]);
 });
+
+test('the sample source lists the made-up products of a category, labelled as samples', function (string $tag, array $codes) {
+    Http::preventStrayRequests();
+
+    $products = (new SamplePriceSource)->belgianProductsInCategory($tag);
+
+    expect(array_map(fn ($product) => $product->code, $products))->toBe($codes);
+
+    foreach ($products as $product) {
+        expect($product->code)->toStartWith('000000000000')
+            ->and($product->name)->toEndWith('(exemple)')
+            ->and($product->categories)->toContain($tag);
+    }
+
+    Http::assertNothingSent();
+})->with([
+    'butters' => ['en:butters', ['0000000000001', '0000000000002']],
+    'rices' => ['en:rices', ['0000000000003']],
+    'a wider category' => ['en:dairies', ['0000000000001', '0000000000002', '0000000000004']],
+    'an unknown category' => ['en:wines', []],
+    'a tag that only looks alike' => ['en:butter', []],
+    'a tag in capitals' => ['en:Butters', []],
+]);
+
+test('the sample category list honours the limit', function () {
+    $source = new SamplePriceSource;
+
+    expect($source->belgianProductsInCategory('en:dairies', 2))->toHaveCount(2)
+        ->and($source->belgianProductsInCategory('en:dairies', 1)[0]->code)->toBe('0000000000001')
+        ->and($source->belgianProductsInCategory('en:dairies', 0))->toBe([])
+        ->and($source->belgianProductsInCategory('en:dairies', -3))->toBe([]);
+});
+
+test('the products listed by category are the ones the search finds, with the same data', function () {
+    $source = new SamplePriceSource;
+
+    expect($source->belgianProductsInCategory('en:butters'))->toEqual($source->findProducts('beurre'));
+});

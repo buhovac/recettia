@@ -22,6 +22,23 @@ use Illuminate\Console\Command;
 #[Description("Propose le prix d'un ingrédient depuis Open Prices (appel réel au modèle, rien n'est enregistré)")]
 class LookupPrice extends Command
 {
+    /**
+     * Country names for display, with "where": the prepositions differ.
+     *
+     * @var array<string, array{name: string, in: string}>
+     */
+    private const COUNTRIES = [
+        'BE' => ['name' => 'Belgique', 'in' => 'en Belgique'],
+        'FR' => ['name' => 'France', 'in' => 'en France'],
+        'NL' => ['name' => 'Pays-Bas', 'in' => 'aux Pays-Bas'],
+        'DE' => ['name' => 'Allemagne', 'in' => 'en Allemagne'],
+        'LU' => ['name' => 'Luxembourg', 'in' => 'au Luxembourg'],
+        'ES' => ['name' => 'Espagne', 'in' => 'en Espagne'],
+        'IT' => ['name' => 'Italie', 'in' => 'en Italie'],
+        'GB' => ['name' => 'Royaume-Uni', 'in' => 'au Royaume-Uni'],
+        'CH' => ['name' => 'Suisse', 'in' => 'en Suisse'],
+    ];
+
     public function handle(PriceLookupService $service): int
     {
         $ingredient = trim((string) $this->argument('ingredient'));
@@ -99,6 +116,8 @@ class LookupPrice extends Command
         $this->components->twoColumnDetail('Source', $suggestion->sourceLabel());
         $this->components->twoColumnDetail('Date du relevé', $suggestion->observedOn->format('d/m/Y'));
 
+        $this->components->twoColumnDetail('Pays', $this->countryName($suggestion->countryCode));
+
         if ($suggestion->location !== null) {
             $this->components->twoColumnDetail('Lieu', $suggestion->location);
         }
@@ -106,11 +125,32 @@ class LookupPrice extends Command
         $this->components->twoColumnDetail('Lien', $suggestion->productUrl ?? '(aucun : donnée d\'exemple)');
         $this->components->twoColumnDetail('Crédit', $suggestion->credit);
 
+        if (! $suggestion->isBelgian()) {
+            $this->components->warn('Aucun prix belge pour ce produit : prix relevé '.$this->countryWhere($suggestion->countryCode).' (à titre indicatif).');
+        }
+
         if ($suggestion->isSample) {
             $this->components->warn("DONNÉES D'EXEMPLE : ce ne sont pas de vrais prix.");
         } else {
             $this->line('Prix de détail relevé par des contributeurs, TVA comprise : ce n\'est pas un prix de gros. Rien n\'est enregistré.');
         }
+    }
+
+    private function countryName(?string $code): string
+    {
+        return $code === null ? 'inconnu' : (self::COUNTRIES[$code]['name'] ?? $code);
+    }
+
+    /**
+     * "en France", "aux Pays-Bas"... A country with no name here is shown by its code.
+     */
+    private function countryWhere(?string $code): string
+    {
+        return match (true) {
+            $code === null => 'dans un pays non indiqué',
+            isset(self::COUNTRIES[$code]) => self::COUNTRIES[$code]['in'],
+            default => "dans le pays « {$code} »",
+        };
     }
 
     /**

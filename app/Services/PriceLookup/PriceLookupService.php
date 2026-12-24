@@ -21,7 +21,8 @@ use Throwable;
  *
  * Two stages. First the products that have a Belgian price in the category of
  * the ingredient: the model may answer that none fits. Only if that gives no
- * price, the first products of the world search (Belgian price only for now).
+ * price, the first products of the world search: their Belgian price, else the
+ * latest price in another country, said as such.
  *
  * One ai_call_logs row per model call, whatever the outcome, and one for an
  * attempt blocked by the budget. The text sent to the model is never logged.
@@ -210,12 +211,18 @@ class PriceLookupService
     }
 
     /**
-     * The code reads the price of the product the model chose.
+     * The code reads the price of the product the model chose: Belgian first. The widened
+     * stage falls back to the latest price in any country, which carries its country.
      */
     private function priced(PriceLookupStage $stage, ?string $categoryTag, string $ingredient, ProductCandidate $chosen, string $reason, PriceLookupSource $source): PriceLookupResult
     {
         try {
             $observation = $source->latestBelgianPrice($chosen->code);
+
+            // Only the widened stage looks abroad, and only when Belgium has no usable price.
+            if ($observation === null && $stage === PriceLookupStage::Widened) {
+                $observation = $source->latestPrice($chosen->code);
+            }
         } catch (PriceSourceUnavailable $exception) {
             return PriceLookupResult::sourceFailure($ingredient, $exception->getMessage());
         }

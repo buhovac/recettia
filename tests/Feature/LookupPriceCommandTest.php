@@ -25,20 +25,42 @@ function commandFixture(string $name): array
 }
 
 /**
- * The search answers; the prices API answers a request on a product with the prices,
- * and a request on a category (the Belgian products of the category of the ingredient)
- * with the category answer, which is empty unless given.
+ * The search answers; the prices API answers a request on a product in Belgium with the prices,
+ * a request on a category (the Belgian products of the category of the ingredient) with the
+ * category answer, which is empty unless given, and a request on a product in any country with
+ * the other-country answer, which is the Belgian answer unless given.
  *
  * @param  array<string, mixed>  $search
  * @param  array<string, mixed>  $prices
  * @param  array<string, mixed>|null  $categoryPrices
+ * @param  array<string, mixed>|null  $anyCountryPrices
  */
-function fakeOpenPricesAnswers(array $search, array $prices, ?array $categoryPrices = null): void
+function fakeOpenPricesAnswers(array $search, array $prices, ?array $categoryPrices = null, ?array $anyCountryPrices = null): void
 {
     Http::fake([
         'search.openfoodfacts.org/*' => Http::response($search),
-        'prices.openfoodfacts.org/*' => fn (Request $request) => Http::response(isset($request['product__categories_tags__contains']) ? ($categoryPrices ?? ['items' => []]) : $prices),
+        'prices.openfoodfacts.org/*' => fn (Request $request) => Http::response(match (true) {
+            isset($request['product__categories_tags__contains']) => $categoryPrices ?? ['items' => []],
+            isset($request['location__osm_address_country_code']) => $prices,
+            default => $anyCountryPrices ?? $prices,
+        }),
     ]);
+}
+
+/**
+ * The French answer, as if the lines had been recorded in another country.
+ *
+ * @return array<string, mixed>
+ */
+function pricesRecordedIn(mixed $country): array
+{
+    $answer = commandFixture('prices_butter_france.json');
+
+    foreach ($answer['items'] as $index => $item) {
+        $answer['items'][$index]['location']['osm_address_country_code'] = $country;
+    }
+
+    return $answer;
 }
 
 test('prices:lookup prints the proposal, its source, link, date and credit, and saves nothing', function () {
@@ -95,7 +117,8 @@ test('prices:lookup says clearly when the product has no Belgian price, and succ
     PriceLookupAgent::fake([['product_code' => '3199242018014', 'reason' => 'Beurre nature.']])->preventStrayPrompts();
 
     $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
-        ->expectsOutputToContain('Aucun prix relevé en Belgique pour « Beurre doux »')
+        // The widened stage looked in the other countries too: the message says so.
+        ->expectsOutputToContain('Aucun prix relevé en Belgique ni dans un autre pays pour « Beurre doux »')
         ->assertExitCode(0);
 });
 
@@ -166,6 +189,72 @@ test('prices:lookup prints no stage line when the model failed, and does not wid
     PriceLookupAgent::assertPromptedTimes(1);
 });
 
+test('prices:lookup shows the country of a Belgian price, with no warning', function () {
+    fakeOpenPricesAnswers(commandFixture('search_butter.json'), commandFixture('prices_butter.json'));
+    PriceLookupAgent::fake([['product_code' => '3199242018014', 'reason' => 'Beurre nature.']])->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
+        // The line "Pays ... Belgique": each expectation takes one output line, so the name alone is checked.
+        ->expectsOutputToContain('Belgique')
+        ->expectsOutputToContain('Magasin Exemple, Bruxelles')
+        ->expectsOutputToContain('2,50 EUR pour 100 g')
+        ->doesntExpectOutputToContain('Aucun prix belge pour ce produit')
+        ->doesntExpectOutputToContain('(à titre indicatif)')
+        ->assertExitCode(0);
+
+    // A Belgian price was found: no price from another country was asked.
+    Http::assertNotSent(fn (Request $request) => isset($request['product_code']) && ! isset($request['location__osm_address_country_code']));
+});
+
+test('prices:lookup says clearly that a price comes from France when Belgium has none', function () {
+    fakeOpenPricesAnswers(commandFixture('search_butter.json'), commandFixture('empty_prices.json'), anyCountryPrices: commandFixture('prices_butter_france.json'));
+    PriceLookupAgent::fake([['product_code' => '3199242018014', 'reason' => 'Beurre nature.']])->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
+        ->expectsOutputToContain('Aucun prix belge pour ce produit : prix relevé en France (à titre indicatif).')
+        ->expectsOutputToContain('France')
+        ->expectsOutputToContain('Magasin Exemple, Lille')
+        ->expectsOutputToContain('3,19 EUR pour 250 g')
+        ->expectsOutputToContain('20/11/2026')
+        // The shop price, VAT included, is still said.
+        ->expectsOutputToContain("ce n'est pas un prix de gros")
+        ->doesntExpectOutputToContain('Belgique')
+        ->assertExitCode(0);
+
+    expect(AiCallLog::sole()->outcome)->toBe(AiCallOutcome::Success);
+});
+
+test('prices:lookup names the country in French, with the right preposition', function (string $code, string $name, string $where) {
+    fakeOpenPricesAnswers(commandFixture('search_butter.json'), commandFixture('empty_prices.json'), anyCountryPrices: pricesRecordedIn($code));
+    PriceLookupAgent::fake([['product_code' => '3199242018014', 'reason' => 'Beurre nature.']])->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
+        ->expectsOutputToContain("Aucun prix belge pour ce produit : prix relevé {$where} (à titre indicatif).")
+        ->expectsOutputToContain($name)
+        ->assertExitCode(0);
+})->with([
+    'France' => ['FR', 'France', 'en France'],
+    'Netherlands' => ['NL', 'Pays-Bas', 'aux Pays-Bas'],
+    'Germany' => ['DE', 'Allemagne', 'en Allemagne'],
+    'Luxembourg' => ['LU', 'Luxembourg', 'au Luxembourg'],
+    'Spain' => ['ES', 'Espagne', 'en Espagne'],
+    'Italy' => ['IT', 'Italie', 'en Italie'],
+    'United Kingdom' => ['GB', 'Royaume-Uni', 'au Royaume-Uni'],
+    'Switzerland' => ['CH', 'Suisse', 'en Suisse'],
+    'a country with no name here, shown by its code' => ['PT', 'PT', 'dans le pays « PT »'],
+    'a lowercase code from the source' => ['fr', 'France', 'en France'],
+]);
+
+test('prices:lookup says it when the country of a price from elsewhere is not known', function () {
+    fakeOpenPricesAnswers(commandFixture('search_butter.json'), commandFixture('empty_prices.json'), anyCountryPrices: pricesRecordedIn('FRA'));
+    PriceLookupAgent::fake([['product_code' => '3199242018014', 'reason' => 'Beurre nature.']])->preventStrayPrompts();
+
+    $this->artisan('prices:lookup', ['ingredient' => 'beurre'])
+        ->expectsOutputToContain('inconnu')
+        ->expectsOutputToContain('Aucun prix belge pour ce produit : prix relevé dans un pays non indiqué (à titre indicatif).')
+        ->assertExitCode(0);
+});
+
 test('prices:lookup --sample uses made-up data, says so, and touches no network', function () {
     PriceLookupAgent::fake([['product_code' => '0000000000001', 'reason' => 'Beurre nature.']])->preventStrayPrompts();
 
@@ -175,6 +264,9 @@ test('prices:lookup --sample uses made-up data, says so, and touches no network'
         ->expectsOutputToContain("DONNÉES D'EXEMPLE, pas de vrais prix")
         ->expectsOutputToContain('2,49 EUR pour 250 g')
         ->expectsOutputToContain('Étape : Produits belges de la catégorie « en:butters »')
+        // The sample prices are Belgian ones: no warning about another country.
+        ->expectsOutputToContain('Belgique')
+        ->doesntExpectOutputToContain('Aucun prix belge pour ce produit')
         ->doesntExpectOutputToContain('Source : Open Prices')
         ->assertExitCode(0);
 

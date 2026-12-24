@@ -72,9 +72,19 @@ final readonly class PriceLookupResult
             PriceLookupStatus::Found => null,
             PriceLookupStatus::NoProduct => "Aucun produit trouvé pour « {$this->ingredient} » : pas de proposition de prix.",
             PriceLookupStatus::NoMatch => "Aucun des produits trouvés ne correspond à « {$this->ingredient} » : pas de proposition de prix.",
-            PriceLookupStatus::NoPrice => 'Aucun prix relevé en Belgique pour « '.($this->product->name ?? '?').' » : pas de proposition de prix.',
+            PriceLookupStatus::NoPrice => $this->noPriceMessage(),
             PriceLookupStatus::Failed => $this->failureMessage(),
         };
+    }
+
+    /**
+     * The widened stage also looked for a price in the other countries.
+     */
+    private function noPriceMessage(): string
+    {
+        $where = $this->stage === PriceLookupStage::Widened ? 'en Belgique ni dans un autre pays' : 'en Belgique';
+
+        return "Aucun prix relevé {$where} pour « ".($this->product->name ?? '?').' » : pas de proposition de prix.';
     }
 
     private function failureMessage(): string

@@ -85,6 +85,14 @@ class SamplePriceSource implements PriceLookupSource
         return new ProductCandidate($code, $product['name'], $product['brand'], $product['quantity'], $product['categories']);
     }
 
+    /**
+     * Every sample price is a Belgian one: there is no other country in the sample data.
+     */
+    public function latestPrice(string $productCode): ?PriceObservation
+    {
+        return $this->latestBelgianPrice($productCode);
+    }
+
     public function latestBelgianPrice(string $productCode): ?PriceObservation
     {
         $product = self::PRODUCTS[$productCode] ?? null;
@@ -105,6 +113,7 @@ class SamplePriceSource implements PriceLookupSource
             // No link: the product does not exist anywhere.
             productUrl: null,
             isSample: true,
+            countryCode: 'BE',
         );
     }
 }

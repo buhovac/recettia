@@ -1,0 +1,57 @@
+{
+    "_note": "Built for the tests on the structure of prices_butter.json, for the request on a product without a country filter. Every value is made up. Both lines were recorded in France (osm_address_country_code FR); the first one is the most recent.",
+    "items": [
+        {
+            "id": 21,
+            "type": "PRODUCT",
+            "product_code": "3199242018014",
+            "product_name": null,
+            "product": {
+                "code": "3199242018014",
+                "product_name": "Beurre doux",
+                "product_quantity": 250,
+                "product_quantity_unit": "g",
+                "quantity": "250g",
+                "brands": "Beurrerie d'Échiré Échiré"
+            },
+            "price": 3.19,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "location": {
+                "osm_name": "Magasin Exemple",
+                "osm_address_city": "Lille",
+                "osm_address_country_code": "FR"
+            },
+            "date": "2026-11-20",
+            "created": "2026-11-21T10:00:00Z"
+        },
+        {
+            "id": 20,
+            "type": "PRODUCT",
+            "product_code": "3199242018014",
+            "product": {
+                "code": "3199242018014",
+                "product_name": "Beurre doux",
+                "product_quantity": 250,
+                "product_quantity_unit": "g",
+                "quantity": "250g"
+            },
+            "price": 2.99,
+            "price_is_discounted": false,
+            "price_per": null,
+            "currency": "EUR",
+            "location": {
+                "osm_name": "Autre magasin",
+                "osm_address_city": "Paris",
+                "osm_address_country_code": "FR"
+            },
+            "date": "2026-09-10",
+            "created": "2026-09-11T10:00:00Z"
+        }
+    ],
+    "page": 1,
+    "pages": 1,
+    "size": 10,
+    "total": 2
+}

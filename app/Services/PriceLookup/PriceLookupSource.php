@@ -30,4 +30,10 @@ interface PriceLookupSource
      * The most recent usable price recorded in Belgium for a product code.
      */
     public function latestBelgianPrice(string $productCode): ?PriceObservation;
+
+    /**
+     * The most recent usable price for a product code, recorded in any country (the
+     * observation says which one). Only asked when there is no Belgian price.
+     */
+    public function latestPrice(string $productCode): ?PriceObservation;
 }

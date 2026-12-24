@@ -121,9 +121,26 @@ class OpenPricesSource implements PriceLookupSource
 
     public function latestBelgianPrice(string $productCode): ?PriceObservation
     {
+        // The request is filtered on Belgium: a line with no readable country is Belgian too.
+        return $this->latestObservation($productCode, ['location__osm_address_country_code' => 'BE'], 'BE');
+    }
+
+    public function latestPrice(string $productCode): ?PriceObservation
+    {
+        return $this->latestObservation($productCode, [], null);
+    }
+
+    /**
+     * The most recent usable price among the latest lines of a product.
+     *
+     * @param  array<string, string>  $filters  Added to the request, for example a country.
+     * @param  string|null  $defaultCountry  The country of a line that does not say it, when the request filtered on one.
+     */
+    private function latestObservation(string $productCode, array $filters, ?string $defaultCountry): ?PriceObservation
+    {
         $response = $this->get(self::PRICES_URL, [
             'product_code' => $productCode,
-            'location__osm_address_country_code' => 'BE',
+            ...$filters,
             // A promotion is not the usual price of an ingredient.
             'price_is_discounted' => 'false',
             'order_by' => '-date,-created',
@@ -139,7 +156,7 @@ class OpenPricesSource implements PriceLookupSource
         $latest = null;
 
         foreach ($items as $item) {
-            $observation = $this->observationFrom($productCode, $item);
+            $observation = $this->observationFrom($productCode, $item, $defaultCountry);
 
             // The order asked from the API is not trusted: the latest date wins here too.
             if ($observation !== null && ($latest === null || $observation->observedOn->greaterThan($latest->observedOn))) {
@@ -263,7 +280,7 @@ class OpenPricesSource implements PriceLookupSource
         return $names === [] ? null : implode(', ', $names);
     }
 
-    private function observationFrom(string $productCode, mixed $item): ?PriceObservation
+    private function observationFrom(string $productCode, mixed $item, ?string $defaultCountry): ?PriceObservation
     {
         if (! is_array($item) || ($item['price_is_discounted'] ?? false) === true) {
             return null;
@@ -297,6 +314,7 @@ class OpenPricesSource implements PriceLookupSource
             observedOn: $date,
             location: $this->locationFrom($item['location'] ?? null),
             productUrl: self::PRODUCT_URL.$productCode,
+            countryCode: $this->countryFrom($item['location'] ?? null) ?? $defaultCountry,
         );
     }
 
@@ -394,6 +412,16 @@ class OpenPricesSource implements PriceLookupSource
 
         // 2026-02-31 would silently become 3 March: it is not a date.
         return $parsed?->toDateString() === $day ? $parsed : null;
+    }
+
+    /**
+     * The country of a price line: 2 letters, in capitals. Anything else is not a country code.
+     */
+    private function countryFrom(mixed $location): ?string
+    {
+        $code = is_array($location) ? ($location['osm_address_country_code'] ?? null) : null;
+
+        return is_string($code) && preg_match('/^[A-Za-z]{2}$/D', $code) === 1 ? strtoupper($code) : null;
     }
 
     private function locationFrom(mixed $location): ?string

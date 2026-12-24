@@ -34,6 +34,8 @@ final readonly class PriceSuggestion
         // The model's own words about its choice. Untrusted text, never a figure.
         public string $reason,
         public bool $isSample,
+        // Where the price was recorded ("BE", "FR"...). Null when the source did not say.
+        public ?string $countryCode = null,
     ) {}
 
     public static function from(string $ingredientName, ProductCandidate $product, PriceObservation $observation, string $reason): self
@@ -53,7 +55,16 @@ final readonly class PriceSuggestion
             credit: $observation->isSample ? self::SAMPLE_LABEL : self::CREDIT,
             reason: $reason,
             isSample: $observation->isSample,
+            countryCode: $observation->countryCode,
         );
+    }
+
+    /**
+     * A price from another country, or from an unknown one, is only an indication.
+     */
+    public function isBelgian(): bool
+    {
+        return $this->countryCode === 'BE';
     }
 
     public function sourceLabel(): string
@@ -76,6 +87,7 @@ final readonly class PriceSuggestion
             'currency' => $this->currency,
             'observed_on' => $this->observedOn->toDateString(),
             'location' => $this->location,
+            'country_code' => $this->countryCode,
             'source' => $this->source?->value,
             'source_label' => $this->sourceLabel(),
             'product_url' => $this->productUrl,

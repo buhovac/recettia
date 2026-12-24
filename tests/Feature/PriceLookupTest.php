@@ -56,6 +56,26 @@ function butterObservation(): PriceObservation
         observedOn: CarbonImmutable::parse('2026-12-01'),
         location: 'Magasin Exemple, Bruxelles',
         productUrl: 'https://prices.openfoodfacts.org/products/'.BUTTER_CODE,
+        countryCode: 'BE',
+    );
+}
+
+/**
+ * The same product, priced in another country.
+ */
+function abroadObservation(string $countryCode = 'FR'): PriceObservation
+{
+    return new PriceObservation(
+        productCode: BUTTER_CODE,
+        productName: 'Beurre doux',
+        price: '3.19',
+        currency: 'EUR',
+        packageSize: '250',
+        packageUnit: 'g',
+        observedOn: CarbonImmutable::parse('2026-11-20'),
+        location: 'Magasin Exemple, Lille',
+        productUrl: 'https://prices.openfoodfacts.org/products/'.BUTTER_CODE,
+        countryCode: $countryCode,
     );
 }
 
@@ -64,10 +84,11 @@ function butterObservation(): PriceObservation
  *
  * @param  list<ProductCandidate>  $candidates
  * @param  array<string, list<ProductCandidate>>  $belgian  Belgian products by category tag; an unknown tag has none.
+ * @param  ?PriceObservation  $abroad  What latestPrice() answers, when it is asked (no price anywhere by default).
  */
-function stubSource(array $candidates, ?PriceObservation $observation = null, ?Throwable $searchFails = null, ?Throwable $priceFails = null, array $belgian = [], ?Throwable $categoryFails = null): object
+function stubSource(array $candidates, ?PriceObservation $observation = null, ?Throwable $searchFails = null, ?Throwable $priceFails = null, array $belgian = [], ?Throwable $categoryFails = null, ?PriceObservation $abroad = null, ?Throwable $abroadFails = null): object
 {
-    return new class($candidates, $observation, $searchFails, $priceFails, $belgian, $categoryFails) implements PriceLookupSource
+    return new class($candidates, $observation, $searchFails, $priceFails, $belgian, $categoryFails, $abroad, $abroadFails) implements PriceLookupSource
     {
         public int $searches = 0;
 
@@ -77,6 +98,9 @@ function stubSource(array $candidates, ?PriceObservation $observation = null, ?T
 
         /** @var list<string> */
         public array $readCodes = [];
+
+        /** @var list<string> The product codes asked to latestPrice(), the price in any country. */
+        public array $abroadCodes = [];
 
         /** @var list<string> */
         public array $categoryQueries = [];
@@ -94,6 +118,8 @@ function stubSource(array $candidates, ?PriceObservation $observation = null, ?T
             private ?Throwable $priceFails,
             private array $belgian,
             private ?Throwable $categoryFails,
+            private ?PriceObservation $abroad,
+            private ?Throwable $abroadFails,
         ) {}
 
         public function findProducts(string $query, int $limit = 10): array
@@ -122,6 +148,13 @@ function stubSource(array $candidates, ?PriceObservation $observation = null, ?T
             }
 
             return array_key_exists($productCode, $this->pricesByCode) ? $this->pricesByCode[$productCode] : $this->observation;
+        }
+
+        public function latestPrice(string $productCode): ?PriceObservation
+        {
+            $this->abroadCodes[] = $productCode;
+
+            return $this->abroadFails === null ? $this->abroad : throw $this->abroadFails;
         }
     };
 }
@@ -432,17 +465,23 @@ function lookupFixture(string $name): array
 }
 
 /**
- * The search answers, and the prices API answers a request on a category and a request on a product differently.
+ * The search answers, and the prices API answers differently a request on a category, a request on a
+ * product in Belgium, and a request on a product in any country (the Belgian answer, unless given).
  *
  * @param  array<string, mixed>  $search
  * @param  array<string, mixed>  $byCategory
  * @param  array<string, mixed>  $byProduct
+ * @param  array<string, mixed>|null  $byAnyCountry
  */
-function fakeOpenPricesRoutes(array $search, array $byCategory, array $byProduct): void
+function fakeOpenPricesRoutes(array $search, array $byCategory, array $byProduct, ?array $byAnyCountry = null): void
 {
     Http::fake([
         'search.openfoodfacts.org/*' => Http::response($search),
-        'prices.openfoodfacts.org/*' => fn (Request $request) => Http::response(isset($request['product__categories_tags__contains']) ? $byCategory : $byProduct),
+        'prices.openfoodfacts.org/*' => fn (Request $request) => Http::response(match (true) {
+            isset($request['product__categories_tags__contains']) => $byCategory,
+            isset($request['location__osm_address_country_code']) => $byProduct,
+            default => $byAnyCountry ?? $byProduct,
+        }),
     ]);
 }
 
@@ -1033,4 +1072,152 @@ test('with Open Prices answers, the 3 category requests are all sent even when t
     expect($categories)->toBe(['en:unsalted-butters', 'en:milkfat', 'en:dairy-spreads']);
 
     Http::assertSentCount(5);
+});
+
+/*
+ * The widened stage looks abroad when Belgium has no price: the result says where the price was recorded.
+ */
+
+test('with no Belgian price, the widened stage proposes the latest price from another country, with its country', function () {
+    PriceLookupAgent::fake([modelChoice(BUTTER_CODE)])->preventStrayPrompts();
+    $source = stubSource(butterCandidates(), null, abroad: abroadObservation('FR'));
+
+    $result = app(PriceLookupService::class)->lookup('beurre', $source);
+
+    expect($result->status)->toBe(PriceLookupStatus::Found)
+        ->and($result->stage)->toBe(PriceLookupStage::Widened)
+        ->and($result->suggestion->countryCode)->toBe('FR')
+        ->and($result->suggestion->isBelgian())->toBeFalse()
+        ->and($result->suggestion->price)->toBe('3.19')
+        ->and($result->suggestion->location)->toBe('Magasin Exemple, Lille')
+        ->and($result->suggestion->source)->toBe(PriceSource::OpenPrices)
+        // Belgium is asked first, then any country: once each.
+        ->and($source->readCodes)->toBe([BUTTER_CODE])
+        ->and($source->abroadCodes)->toBe([BUTTER_CODE])
+        ->and(AiCallLog::sole()->outcome)->toBe(AiCallOutcome::Success);
+
+    PriceLookupAgent::assertPromptedTimes(1);
+});
+
+test('a Belgian price is preferred: no price from another country is asked for', function () {
+    PriceLookupAgent::fake([modelChoice(BUTTER_CODE)])->preventStrayPrompts();
+    $source = stubSource(butterCandidates(), butterObservation(), abroad: abroadObservation('FR'));
+
+    $result = app(PriceLookupService::class)->lookup('beurre', $source);
+
+    expect($result->status)->toBe(PriceLookupStatus::Found)
+        ->and($result->suggestion->countryCode)->toBe('BE')
+        ->and($result->suggestion->isBelgian())->toBeTrue()
+        ->and($result->suggestion->price)->toBe('2.49')
+        ->and($source->readCodes)->toBe([BUTTER_CODE])
+        ->and($source->abroadCodes)->toBe([]);
+});
+
+test('no price in Belgium nor anywhere else gives no price, said for both', function () {
+    PriceLookupAgent::fake([modelChoice(BUTTER_CODE)])->preventStrayPrompts();
+    $source = stubSource(butterCandidates(), null);
+
+    $result = app(PriceLookupService::class)->lookup('beurre', $source);
+
+    expect($result->status)->toBe(PriceLookupStatus::NoPrice)
+        ->and($result->stage)->toBe(PriceLookupStage::Widened)
+        ->and($result->product->code)->toBe(BUTTER_CODE)
+        ->and($result->suggestion)->toBeNull()
+        ->and($result->message())->toContain('Aucun prix relevé en Belgique ni dans un autre pays pour « Beurre doux »')
+        ->and($source->readCodes)->toBe([BUTTER_CODE])
+        ->and($source->abroadCodes)->toBe([BUTTER_CODE]);
+});
+
+test('the Belgian stage never asks for a price from another country', function () {
+    $belgian = belgianProducts('10', 3);
+    $pool = categorizedPool();
+    // The Belgian choice has no usable Belgian price; the widened choice has none either.
+    PriceLookupAgent::fake([modelChoice($belgian[0]->code), modelChoice($pool[0]->code)])->preventStrayPrompts();
+    $source = stubSource($pool, null, belgian: ['en:butters' => $belgian], abroad: abroadObservation('FR'));
+
+    $result = app(PriceLookupService::class)->lookup('beurre', $source);
+
+    // Only the widened stage looked abroad, and only for the product it was shown.
+    expect($result->status)->toBe(PriceLookupStatus::Found)
+        ->and($result->stage)->toBe(PriceLookupStage::Widened)
+        ->and($result->suggestion->countryCode)->toBe('FR')
+        ->and($source->readCodes)->toBe([$belgian[0]->code, $pool[0]->code])
+        ->and($source->abroadCodes)->toBe([$pool[0]->code]);
+});
+
+test('a Belgian stage that ends without a price from the widened stage asks nothing abroad', function () {
+    $belgian = belgianProducts('10', 3);
+    PriceLookupAgent::fake([modelChoice($belgian[0]->code), modelChoice(null)])->preventStrayPrompts();
+    $source = stubSource(categorizedPool(), null, belgian: ['en:butters' => $belgian], abroad: abroadObservation('FR'));
+
+    $result = app(PriceLookupService::class)->lookup('beurre', $source);
+
+    expect($result->status)->toBe(PriceLookupStatus::NoMatch)
+        ->and($source->abroadCodes)->toBe([]);
+});
+
+test('a Belgian stage that finds its price asks nothing abroad', function () {
+    $belgian = belgianProducts('10', 3);
+    PriceLookupAgent::fake([modelChoice($belgian[0]->code)])->preventStrayPrompts();
+    $source = stubSource(categorizedPool(), butterObservation(), belgian: ['en:butters' => $belgian], abroad: abroadObservation('FR'));
+
+    $result = app(PriceLookupService::class)->lookup('beurre', $source);
+
+    expect($result->stage)->toBe(PriceLookupStage::BelgianCategory)
+        ->and($result->suggestion->countryCode)->toBe('BE')
+        ->and($source->abroadCodes)->toBe([]);
+});
+
+test('a source that is down while reading the price from another country fails clearly, after one logged model call', function () {
+    PriceLookupAgent::fake([modelChoice(BUTTER_CODE)])->preventStrayPrompts();
+    $source = stubSource(butterCandidates(), null, abroadFails: PriceSourceUnavailable::httpError('Open Prices', 503));
+
+    $result = app(PriceLookupService::class)->lookup('beurre', $source);
+
+    expect($result->status)->toBe(PriceLookupStatus::Failed)
+        ->and($result->outcome)->toBeNull()
+        ->and($result->message())->toContain('ne répond pas')
+        ->and($result->detail)->toContain('HTTP 503')
+        ->and($result->suggestion)->toBeNull()
+        ->and($result->stage)->toBeNull()
+        ->and(AiCallLog::sole()->outcome)->toBe(AiCallOutcome::Success);
+});
+
+test('with Open Prices answers and no Belgian price, the price from France is proposed, asked in a second request without a country', function () {
+    fakeOpenPricesRoutes(lookupFixture('search_butter.json'), lookupFixture('empty_prices.json'), lookupFixture('empty_prices.json'), lookupFixture('prices_butter_france.json'));
+    PriceLookupAgent::fake([modelChoice(BUTTER_CODE)])->preventStrayPrompts();
+
+    $result = app(PriceLookupService::class)->lookup('beurre', new OpenPricesSource);
+
+    expect($result->status)->toBe(PriceLookupStatus::Found)
+        ->and($result->stage)->toBe(PriceLookupStage::Widened)
+        ->and($result->suggestion->price)->toBe('3.19')
+        ->and($result->suggestion->countryCode)->toBe('FR')
+        ->and($result->suggestion->location)->toBe('Magasin Exemple, Lille')
+        ->and($result->suggestion->observedOn->toDateString())->toBe('2026-11-20');
+
+    $productRequests = Http::recorded()
+        ->map(fn (array $pair) => $pair[0])
+        ->filter(fn (Request $request) => isset($request['product_code']))
+        ->values();
+
+    // The search, 3 empty categories, the Belgian price (empty), then the price from any country.
+    Http::assertSentCount(6);
+
+    expect($productRequests)->toHaveCount(2)
+        ->and($productRequests[0]['location__osm_address_country_code'])->toBe('BE')
+        ->and(isset($productRequests[1]['location__osm_address_country_code']))->toBeFalse();
+});
+
+test('with Open Prices answers and a Belgian price, no request without a country is sent', function () {
+    fakeOpenPricesRoutes(lookupFixture('search_butter.json'), lookupFixture('empty_prices.json'), lookupFixture('prices_butter.json'), lookupFixture('prices_butter_france.json'));
+    PriceLookupAgent::fake([modelChoice(BUTTER_CODE)])->preventStrayPrompts();
+
+    $result = app(PriceLookupService::class)->lookup('beurre', new OpenPricesSource);
+
+    expect($result->suggestion->price)->toBe('2.50')
+        ->and($result->suggestion->countryCode)->toBe('BE');
+
+    Http::assertSentCount(5);
+    Http::assertNotSent(fn (Request $request) => isset($request['product_code']) && ! isset($request['location__osm_address_country_code']));
 });

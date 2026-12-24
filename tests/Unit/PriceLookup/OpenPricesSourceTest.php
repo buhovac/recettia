@@ -530,3 +530,213 @@ test('a network failure while listing a category is a clear error with the cause
             ->and($exception->getPrevious())->toBeInstanceOf(ConnectionException::class);
     }
 });
+
+/*
+ * The price in any country (used only when Belgium has none), and the country of a price.
+ */
+
+/**
+ * @param  list<mixed>  $items
+ */
+function opLatestAnywhere(array $items): ?PriceObservation
+{
+    Http::fake(['prices.openfoodfacts.org/*' => Http::response(['items' => $items])]);
+
+    return (new OpenPricesSource)->latestPrice(OP_CODE);
+}
+
+/**
+ * A price line recorded in a country, as the API sends it.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function opItemIn(mixed $country, array $overrides = []): array
+{
+    return opItem(['location' => ['osm_name' => 'Magasin Exemple', 'osm_address_city' => 'Lille', 'osm_address_country_code' => $country]] + $overrides);
+}
+
+test('the request for a price in any country has no country filter, and asks the rest like the Belgian one', function () {
+    Http::fake(['prices.openfoodfacts.org/*' => Http::response(opFixture('prices_butter_france.json'))]);
+
+    (new OpenPricesSource)->latestPrice(OP_CODE);
+
+    Http::assertSentCount(1);
+    Http::assertSent(function (Request $request): bool {
+        $headers = array_change_key_case($request->headers(), CASE_LOWER);
+
+        return $request->method() === 'GET'
+            && str_starts_with($request->url(), 'https://prices.openfoodfacts.org/api/v1/prices?')
+            && $request['product_code'] === OP_CODE
+            && $request['price_is_discounted'] === 'false'
+            && $request['order_by'] === '-date,-created'
+            && (string) $request['size'] === '10'
+            // Any country: nothing says where, and nothing about the product's category either.
+            && ! isset($request['location__osm_address_country_code'])
+            && ! isset($request['product__categories_tags__contains'])
+            && $headers['user-agent'] === ['recettIA-student-project/0.1']
+            && array_diff(array_keys($headers), ['user-agent', 'accept', 'host']) === [];
+    });
+});
+
+test('the most recent readable price wins, whatever its country and the order of the answer', function () {
+    $observation = opLatestAnywhere([
+        opItemIn('FR', ['price' => 2.10, 'date' => '2026-09-01']),
+        // The newest line cannot be read: it is skipped, not guessed.
+        opItemIn('NL', ['price' => 9.99, 'date' => '2026-12-10', 'product' => []]),
+        opItemIn('de', ['price' => 2.30, 'date' => '2026-11-15']),
+        opItemIn('BE', ['price' => 2.20, 'date' => '2026-10-01']),
+    ]);
+
+    expect($observation->price)->toBe('2.30')
+        ->and($observation->countryCode)->toBe('DE')
+        ->and($observation->observedOn->toDateString())->toBe('2026-11-15');
+});
+
+test('the price in any country is read like the Belgian one: product, place, date, link, one pack', function () {
+    Http::fake(['prices.openfoodfacts.org/*' => Http::response(opFixture('prices_butter_france.json'))]);
+
+    $observation = (new OpenPricesSource)->latestPrice(OP_CODE);
+
+    expect($observation->productCode)->toBe(OP_CODE)
+        ->and($observation->productName)->toBe('Beurre doux')
+        ->and($observation->price)->toBe('3.19')
+        ->and($observation->currency)->toBe('EUR')
+        ->and($observation->packageSize)->toBe('250')
+        ->and($observation->packageUnit)->toBe('g')
+        ->and($observation->observedOn->toDateString())->toBe('2026-11-20')
+        ->and($observation->location)->toBe('Magasin Exemple, Lille')
+        ->and($observation->countryCode)->toBe('FR')
+        ->and($observation->productUrl)->toBe('https://prices.openfoodfacts.org/products/'.OP_CODE)
+        ->and($observation->isSample)->toBeFalse();
+});
+
+test('a price per kilo in any country is the price of 1 kg', function () {
+    $observation = opLatestAnywhere([opItemIn('FR', ['price' => 12.9, 'price_per' => 'KILOGRAM', 'product' => []])]);
+
+    expect([$observation->price, $observation->packageSize, $observation->packageUnit])->toBe(['12.90', '1', 'kg']);
+});
+
+test('the country is read in capitals from two letters', function (string $received, string $expected) {
+    expect(opLatestAnywhere([opItemIn($received)])->countryCode)->toBe($expected);
+})->with([
+    'capitals' => ['FR', 'FR'],
+    'lowercase' => ['fr', 'FR'],
+    'mixed case' => ['nL', 'NL'],
+    'Belgium' => ['BE', 'BE'],
+]);
+
+test('a country that is not two letters is not read, but the price still is', function (mixed $country) {
+    $observation = opLatestAnywhere([opItemIn($country)]);
+
+    expect($observation)->not->toBeNull()
+        ->and($observation->price)->toBe('2.49')
+        ->and($observation->countryCode)->toBeNull();
+})->with([
+    'three letters' => ['FRA'],
+    'one letter' => ['F'],
+    'empty' => [''],
+    'a digit' => ['F1'],
+    'a space around' => [' FR'],
+    'a trailing line break' => ["FR\n"],
+    'an accent' => ['É'],
+    'a number' => [33],
+    'a list' => [['FR']],
+    'null' => [null],
+]);
+
+test('a line with no readable place has no country', function (mixed $location) {
+    $observation = opLatestAnywhere([opItem(['location' => $location])]);
+
+    expect($observation->price)->toBe('2.49')
+        ->and($observation->countryCode)->toBeNull();
+})->with([
+    'no location' => [null],
+    'a text' => ['Lille'],
+    'a place without a country' => [['osm_name' => 'Magasin Exemple']],
+]);
+
+test('only prices in euros are read, whatever the country', function () {
+    $observation = opLatestAnywhere([
+        opItemIn('GB', ['currency' => 'GBP', 'price' => 1.9, 'date' => '2026-12-10']),
+        opItemIn('CH', ['currency' => 'CHF', 'price' => 2.9, 'date' => '2026-12-09']),
+        opItemIn('FR', ['currency' => 'EUR', 'price' => 3.19, 'date' => '2026-08-01']),
+    ]);
+
+    expect($observation->price)->toBe('3.19')
+        ->and($observation->countryCode)->toBe('FR');
+});
+
+test('no price in euros, in any country, gives null', function () {
+    expect(opLatestAnywhere([opItemIn('GB', ['currency' => 'GBP']), opItemIn('FR', ['currency' => null]), opItemIn('CH', ['currency' => 'chf'])]))->toBeNull();
+});
+
+test('a promotion is not read, whatever the country', function () {
+    $observation = opLatestAnywhere([
+        opItemIn('FR', ['price' => 1.0, 'price_is_discounted' => true, 'date' => '2026-12-10']),
+        opItemIn('DE', ['price' => 2.40, 'date' => '2026-11-01']),
+    ]);
+
+    expect($observation->price)->toBe('2.40')
+        ->and($observation->countryCode)->toBe('DE');
+});
+
+test('no price line, or none readable, gives null for any country', function (array $items) {
+    expect(opLatestAnywhere($items))->toBeNull();
+})->with([
+    'no line' => [[]],
+    'lines that cannot be read' => [fn () => [opItemIn('FR', ['price' => null]), 'junk', opItemIn('FR', ['date' => '2026-02-31']), opItemIn('FR', ['product' => []])]],
+]);
+
+test('an unusable answer about the price in any country is an error, never an empty result', function (Closure $fake) {
+    Http::fake(['prices.openfoodfacts.org/*' => $fake]);
+
+    expect(fn () => (new OpenPricesSource)->latestPrice(OP_CODE))->toThrow(PriceSourceUnavailable::class, 'Open Prices');
+
+    // No retry.
+    Http::assertSentCount(1);
+})->with([
+    'HTTP 504' => [fn () => Http::response('Gateway Timeout', 504)],
+    'HTTP 500' => [fn () => Http::response(['detail' => 'boom'], 500)],
+    'not JSON' => [fn () => Http::response('<html>maintenance</html>', 200)],
+    'no items key' => [fn () => Http::response(['prices' => []], 200)],
+]);
+
+test('a network failure on the price in any country is a clear error with the cause kept', function () {
+    Http::fake(['prices.openfoodfacts.org/*' => fn () => throw new ConnectionException('cURL error 28: Operation timed out')]);
+
+    try {
+        (new OpenPricesSource)->latestPrice(OP_CODE);
+        $this->fail('PriceSourceUnavailable expected');
+    } catch (PriceSourceUnavailable $exception) {
+        expect($exception->getMessage())->toContain('Open Prices')
+            ->and($exception->getPrevious())->toBeInstanceOf(ConnectionException::class);
+    }
+});
+
+test('the Belgian price carries the country BE', function () {
+    // The fixture's lines are recorded in Belgium.
+    Http::fake(['prices.openfoodfacts.org/*' => Http::response(opFixture('prices_butter.json'))]);
+
+    expect((new OpenPricesSource)->latestBelgianPrice(OP_CODE)->countryCode)->toBe('BE');
+});
+
+test('a Belgian price keeps BE when its line does not say the country readably', function (mixed $location) {
+    // The request was filtered on Belgium: a line that does not contradict it is Belgian.
+    $observation = opLatest([opItem(['location' => $location])]);
+
+    expect($observation->countryCode)->toBe('BE');
+})->with([
+    'no location' => [null],
+    'a place without a country' => [['osm_name' => 'Magasin Exemple']],
+    'a country of three letters' => [['osm_address_country_code' => 'BEL']],
+    'a country that is not a text' => [['osm_address_country_code' => 32]],
+]);
+
+test('a Belgian price reads the country received like the others', function (string $received, string $expected) {
+    expect(opLatest([opItemIn($received)])->countryCode)->toBe($expected);
+})->with([
+    'lowercase Belgium' => ['be', 'BE'],
+    // Not expected, since the request is filtered on Belgium; but it is said, not hidden.
+    'a line from France' => ['FR', 'FR'],
+]);

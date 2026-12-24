@@ -144,3 +144,40 @@ test('the products listed by category are the ones the search finds, with the sa
 
     expect($source->belgianProductsInCategory('en:butters'))->toEqual($source->findProducts('beurre'));
 });
+
+test('the sample price in any country is the sample price, recorded in Belgium and flagged as a sample', function (string $code) {
+    $source = new SamplePriceSource;
+
+    $observation = $source->latestPrice($code);
+
+    expect($observation)->toEqual($source->latestBelgianPrice($code))
+        ->and($observation->countryCode)->toBe('BE')
+        ->and($observation->isSample)->toBeTrue()
+        ->and($observation->productName)->toEndWith('(exemple)')
+        ->and($observation->productUrl)->toBeNull();
+})->with([
+    'butter' => ['0000000000001'],
+    'rice' => ['0000000000003'],
+    'cream' => ['0000000000004'],
+]);
+
+test('a sample product with no price, or an unknown code, has no price in any country either', function (string $code) {
+    expect((new SamplePriceSource)->latestPrice($code))->toBeNull();
+})->with([
+    'no price' => ['0000000000002'],
+    'an unknown code' => ['3199242018014'],
+]);
+
+test('every sample price says it was recorded in Belgium', function () {
+    $source = new SamplePriceSource;
+
+    foreach (['beurre', 'riz', 'creme'] as $query) {
+        foreach ($source->findProducts($query) as $candidate) {
+            $observation = $source->latestBelgianPrice($candidate->code);
+
+            if ($observation !== null) {
+                expect($observation->countryCode)->toBe('BE');
+            }
+        }
+    }
+});

@@ -25,5 +25,7 @@ final readonly class PriceObservation
         public ?string $location,
         public ?string $productUrl,
         public bool $isSample = false,
+        // Where the price was recorded: 2 capital letters such as "BE" or "FR". Null when unreadable.
+        public ?string $countryCode = null,
     ) {}
 }

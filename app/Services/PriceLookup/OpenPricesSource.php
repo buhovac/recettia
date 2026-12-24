@@ -35,6 +35,11 @@ class OpenPricesSource implements PriceLookupSource
     // How many recent prices are read to find a usable one.
     private const PRICE_PAGE_SIZE = 10;
 
+    // A category tag as Open Food Facts writes it: language, colon, lowercase words.
+    private const CATEGORY_TAG_PATTERN = '/^[a-z]{2}:[a-z0-9-]{1,80}$/D';
+
+    private const MAX_CATEGORY_TAGS = 40;
+
     /**
      * @return list<ProductCandidate>
      */
@@ -43,7 +48,8 @@ class OpenPricesSource implements PriceLookupSource
         $response = $this->get(self::SEARCH_URL, [
             'q' => $query,
             'page_size' => $limit,
-            'fields' => 'code,product_name,brands,quantity',
+            // "categories" (canonical tags), not "categories_tags": the search service leaves that one empty.
+            'fields' => 'code,product_name,brands,quantity,categories',
         ], 'Open Food Facts search');
 
         $hits = $response->json('hits');
@@ -131,7 +137,40 @@ class OpenPricesSource implements PriceLookupSource
             return null;
         }
 
-        return new ProductCandidate($code, $name, $this->brandFrom($hit['brands'] ?? null), $this->text($hit['quantity'] ?? null));
+        return new ProductCandidate(
+            $code,
+            $name,
+            $this->brandFrom($hit['brands'] ?? null),
+            $this->text($hit['quantity'] ?? null),
+            $this->categoriesFrom($hit['categories'] ?? null),
+        );
+    }
+
+    /**
+     * Category tags in the order received, general to specific. Only texts shaped
+     * like a tag are kept, without duplicates: they come from an external database.
+     *
+     * @return list<string>
+     */
+    private function categoriesFrom(mixed $categories): array
+    {
+        if (! is_array($categories) || ! array_is_list($categories)) {
+            return [];
+        }
+
+        $tags = [];
+
+        foreach ($categories as $tag) {
+            if (is_string($tag) && preg_match(self::CATEGORY_TAG_PATTERN, $tag) === 1 && ! in_array($tag, $tags, true)) {
+                $tags[] = $tag;
+            }
+
+            if (count($tags) === self::MAX_CATEGORY_TAGS) {
+                break;
+            }
+        }
+
+        return $tags;
     }
 
     /**

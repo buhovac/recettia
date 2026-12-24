@@ -15,25 +15,30 @@ use Illuminate\Support\Str;
 class SamplePriceSource implements PriceLookupSource
 {
     /**
-     * @var array<string, array{name: string, brand: string, quantity: string, words: list<string>, price: ?array{price: string, size: string, unit: string}}>
+     * @var array<string, array{name: string, brand: string, quantity: string, categories: list<string>, words: list<string>, price: ?array{price: string, size: string, unit: string}}>
      */
     private const PRODUCTS = [
         '0000000000001' => [
             'name' => 'Beurre doux (exemple)', 'brand' => 'Marque exemple', 'quantity' => '250 g',
+            'categories' => ['en:dairies', 'en:fats', 'en:butters'],
             'words' => ['beurre'], 'price' => ['price' => '2.49', 'size' => '250', 'unit' => 'g'],
         ],
         // A wrong choice on purpose, so the demo shows the model picking the plain product.
         // It has no price, which shows the "no Belgian price" case.
         '0000000000002' => [
             'name' => "Beurre aromatisé à l'ail (exemple)", 'brand' => 'Marque exemple', 'quantity' => '125 g',
+            // Same tags as the plain butter: the category finder then settles on "en:butters".
+            'categories' => ['en:dairies', 'en:fats', 'en:butters'],
             'words' => ['beurre'], 'price' => null,
         ],
         '0000000000003' => [
             'name' => 'Riz long grain (exemple)', 'brand' => 'Marque exemple', 'quantity' => '1 kg',
+            'categories' => ['en:plant-based-foods-and-beverages', 'en:cereals-and-potatoes', 'en:rices'],
             'words' => ['riz'], 'price' => ['price' => '1.89', 'size' => '1', 'unit' => 'kg'],
         ],
         '0000000000004' => [
             'name' => 'Crème fraîche épaisse (exemple)', 'brand' => 'Marque exemple', 'quantity' => '20 cl',
+            'categories' => ['en:dairies', 'en:creams'],
             'words' => ['creme'], 'price' => ['price' => '1.39', 'size' => '20', 'unit' => 'cl'],
         ],
     ];
@@ -48,7 +53,7 @@ class SamplePriceSource implements PriceLookupSource
 
         foreach (self::PRODUCTS as $code => $product) {
             if (array_intersect($words, $product['words']) !== []) {
-                $candidates[] = new ProductCandidate((string) $code, $product['name'], $product['brand'], $product['quantity']);
+                $candidates[] = new ProductCandidate((string) $code, $product['name'], $product['brand'], $product['quantity'], $product['categories']);
             }
         }
 

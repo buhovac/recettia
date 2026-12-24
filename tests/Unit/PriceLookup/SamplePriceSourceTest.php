@@ -32,6 +32,26 @@ test('the sample source finds made-up products, whatever the accents and the cas
     'empty' => ['', 0],
 ]);
 
+test('every sample product has category tags, and the two butters share the butter category', function () {
+    $source = new SamplePriceSource;
+
+    foreach (['beurre', 'riz', 'creme'] as $query) {
+        foreach ($source->findProducts($query) as $candidate) {
+            expect($candidate->categories)->not->toBeEmpty();
+
+            foreach ($candidate->categories as $tag) {
+                expect($tag)->toMatch('/^[a-z]{2}:[a-z0-9-]{1,80}$/');
+            }
+        }
+    }
+
+    $butters = $source->findProducts('beurre');
+
+    expect($butters)->toHaveCount(2)
+        ->and($butters[0]->categories)->toBe(['en:dairies', 'en:fats', 'en:butters'])
+        ->and($butters[1]->categories)->toContain('en:butters');
+});
+
 test('the sample source honours the limit', function () {
     expect((new SamplePriceSource)->findProducts('beurre', 1))->toHaveCount(1);
 });

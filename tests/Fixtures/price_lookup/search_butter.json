@@ -1,16 +1,34 @@
 {
-    "_note": "Built for the tests. The first hit is the answer seen on 2026-12-15 from search.openfoodfacts.org; the others are made up (obviously false codes).",
+    "_note": "Built for the tests. The first hit is the answer seen on 2026-12-15 from search.openfoodfacts.org; its categories are real tags returned by a 'beurre doux' search (not checked to belong to this exact product). The others are made up (obviously false codes), including the categories of the second hit.",
     "hits": [
         {
             "code": "3199242018014",
             "brands": ["xx:Beurrerie d'Échiré Échiré"],
             "quantity": "100g",
             "product_name": "Beurre doux",
+            "categories": [
+                "en:dairies",
+                "en:spreads",
+                "en:fats",
+                "en:creams",
+                "en:spreadable-fats",
+                "en:animal-fats",
+                "en:dairy-spreads",
+                "en:milkfat",
+                "en:butters",
+                "en:unsalted-butters"
+            ],
             "_score": 19.36
         },
         {
             "code": "0000000000010",
             "product_name": "Beurre à l'ail et aux herbes",
+            "categories": [
+                "en:dairies",
+                "en:fats",
+                "en:butters",
+                "en:flavoured-butters"
+            ],
             "_score": 12.5
         },
         {

@@ -1,7 +1,7 @@
 ---
 id: AN-007
 titre: Essai : un agent propose les prix manquants depuis Open Prices (étape 4)
-statut: essai
+statut: abandonné
 branche: experiment/price-lookup-agent
 créé: 2026-12-15
 mis-à-jour: 2026-12-24
@@ -14,6 +14,19 @@ mis-à-jour: 2026-12-24
 Branche poussée sur GitHub le 2026-12-21, sans PR. Hors de l'application finale (décision d'Anyssa le 2026-12-24) : l'essai sera discuté dans le rapport. Branche sœur : `experiment/invoice-to-price-list` (AN-006, fusionné). Une branche sœur pour tester Delhaize (`experiment/price-lookup-supermarket`) viendra plus tard, depuis celle-ci.
 
 Évolution du 2026-12-24 : la première version cherchait dans le monde entier et ne trouvait aucun prix belge. L'essai cherche maintenant **d'abord parmi les produits belges de la bonne catégorie, avec le droit pour le modèle de répondre « aucun ne convient », puis il élargit** (recherche mondiale, puis prix d'un autre pays, avec le pays indiqué).
+
+## Conclusion
+
+Abandonné le 2026-12-24 : l'essai fonctionne, mais il n'est pas retenu dans l'application finale (décision d'Anyssa).
+
+Ce qui a pesé, d'après les mesures de ce ticket :
+
+- peu de prix belges dans Open Prices (2 654 prix pour 1 372 produits) : sur 15 ingrédients essayés, 9 ont un prix belge, 1 un prix allemand, 5 aucun prix ;
+- c'est un prix de détail, TVA comprise, et non un prix de gros ;
+- les prix à la pièce ne sont pas lus (les oeufs n'ont aucune proposition) ;
+- Delhaize demande un accord écrit pour ses données : la demande est envoyée, sans réponse.
+
+Le code reste sur la branche `experiment/price-lookup-agent`, non fusionnée. L'essai sera discuté dans le rapport. Une suite possible : la branche `experiment/price-lookup-supermarket` (Delhaize), à créer seulement sur demande.
 
 ## Critères d'acceptation
 

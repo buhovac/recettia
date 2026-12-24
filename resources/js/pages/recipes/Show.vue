@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { Printer } from '@lucide/vue';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Printer, Save } from '@lucide/vue';
 import { computed } from 'vue';
+import DishMarginController from '@/actions/App/Http/Controllers/DishMarginController';
 import Heading from '@/components/Heading.vue';
+import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { edit, index } from '@/routes/recipes';
 
 type LineStatus = 'priced' | 'missing_price' | 'unit_mismatch';
@@ -120,6 +125,26 @@ const unpricedCount = computed(
 const pricedCount = computed(() => props.lines.length - unpricedCount.value);
 
 const printSheet = () => window.print();
+
+// The chef types a comma ("72,5"); the server accepts it and stores a dot.
+// An empty field removes the margin.
+const marginText = (margin: string | null): string =>
+    margin === null ? '' : toDisplay(margin);
+
+const marginForm = useForm({
+    target_margin: marginText(props.dish.target_margin),
+});
+
+const submitMargin = () => {
+    // Refused by the server: the chef stays here and keeps what was typed.
+    marginForm.submit(DishMarginController.update(props.dish.id), {
+        preserveScroll: true,
+        // Saved: show the value as the server stored it, for example "72,5".
+        onSuccess: () => {
+            marginForm.target_margin = marginText(props.dish.target_margin);
+        },
+    });
+};
 
 // Same amber as the notes of the other screens; the print classes keep it
 // readable on paper, whatever the theme of the screen.
@@ -466,6 +491,50 @@ const linkClass = 'underline underline-offset-4 hover:no-underline';
                 Aucune marge cible n'est définie : le prix conseillé n'est pas
                 calculé.
             </p>
+
+            <!-- Not printed: the sheet on paper only shows the result. -->
+            <form
+                class="flex flex-col gap-2 rounded-md border p-4 print:hidden"
+                @submit.prevent="submitMargin"
+            >
+                <Label for="target-margin">Marge cible (en %)</Label>
+                <div class="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                        id="target-margin"
+                        v-model="marginForm.target_margin"
+                        class="sm:w-40"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        aria-describedby="target-margin-hint target-margin-error"
+                        :aria-invalid="!!marginForm.errors.target_margin"
+                    />
+                    <Button
+                        type="submit"
+                        class="w-full sm:w-auto"
+                        :disabled="marginForm.processing"
+                    >
+                        <Spinner v-if="marginForm.processing" />
+                        <Save v-else aria-hidden="true" />
+                        Enregistrer la marge
+                    </Button>
+                </div>
+                <InputError
+                    id="target-margin-error"
+                    :message="marginForm.errors.target_margin"
+                />
+                <p
+                    id="target-margin-hint"
+                    class="text-sm text-muted-foreground"
+                >
+                    Part du prix de vente qui reste après le coût matière.
+                    Exemple : 70 veut dire que le coût matière représente 30 %
+                    du prix de vente. Laissez vide pour retirer la marge.
+                </p>
+                <p v-if="!cost.complete" class="text-sm text-muted-foreground">
+                    Le prix conseillé apparaîtra quand tous les prix seront
+                    connus.
+                </p>
+            </form>
         </section>
 
         <section class="flex flex-col gap-3 print:break-inside-avoid">

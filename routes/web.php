@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DishController;
+use App\Http\Controllers\DishMarginController;
 use App\Http\Controllers\DishSheetController;
 use App\Http\Controllers\DishValidationController;
 use App\Http\Controllers\DraftDishController;
@@ -56,6 +57,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('recipes/{dish}', [DishController::class, 'update'])->whereNumber('dish')->name('recipes.update');
     // The sheet of a dish: cost per portion, allergens, printable. whereNumber keeps recipes/analyze apart.
     Route::get('recipes/{dish}', [DishSheetController::class, 'show'])->whereNumber('dish')->name('recipes.show');
+    // Saves (or removes) the target margin typed on the sheet; the dish status is not touched.
+    Route::put('recipes/{dish}/margin', [DishMarginController::class, 'update'])->whereNumber('dish')->name('recipes.margin.update');
 
     // The chef's saved price list (read only here); prices are added from the invoice page below.
     Route::get('prices', [IngredientPriceController::class, 'index'])->name('prices.index');

@@ -17,13 +17,17 @@ withDefaults(defineProps<Props>(), {
 </script>
 
 <template>
-    <AppShell variant="sidebar">
+    <AppShell variant="sidebar" class="print:[&>[data-slot=sidebar]]:hidden">
+        <!-- On paper only the page remains: no sidebar, header or legal link. -->
         <AppSidebar />
-        <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
-            <AppSidebarHeader :breadcrumbs="breadcrumbs" />
+        <AppContent
+            variant="sidebar"
+            class="min-w-0 overflow-x-clip print:shadow-none!"
+        >
+            <AppSidebarHeader :breadcrumbs="breadcrumbs" class="print:hidden" />
             <slot />
             <LegalFooter
-                class="mt-auto px-4 pt-8 pb-4 text-sm text-muted-foreground"
+                class="mt-auto px-4 pt-8 pb-4 text-sm text-muted-foreground print:hidden"
             />
         </AppContent>
         <Toaster />

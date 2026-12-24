@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DishController;
+use App\Http\Controllers\DishSheetController;
 use App\Http\Controllers\DishValidationController;
 use App\Http\Controllers\DraftDishController;
 use App\Http\Controllers\IngredientPriceController;
@@ -53,6 +54,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Opens a save dish and stores the chef's corrections (no model call).
     Route::get('recipes/{dish}/edit', [DishController::class, 'edit'])->whereNumber('dish')->name('recipes.edit');
     Route::put('recipes/{dish}', [DishController::class, 'update'])->whereNumber('dish')->name('recipes.update');
+    // The sheet of a dish: cost per portion, allergens, printable. whereNumber keeps recipes/analyze apart.
+    Route::get('recipes/{dish}', [DishSheetController::class, 'show'])->whereNumber('dish')->name('recipes.show');
 
     // The chef's saved price list (read only here); prices are added from the invoice page below.
     Route::get('prices', [IngredientPriceController::class, 'index'])->name('prices.index');

@@ -60,7 +60,8 @@ class UserController extends Controller
         $user->tier = $new;
         $user->save();
 
-        Log::info('User tier changed', [
+        // Warning, not info: production keeps nothing below (LOG_LEVEL=warning), and /legal promises this line.
+        Log::warning('User tier changed', [
             'admin_id' => $request->user()?->id,
             'user_id' => $user->id,
             'old' => $old->value,

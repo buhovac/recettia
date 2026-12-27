@@ -1,11 +1,28 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { home } from '@/routes';
+import { computed } from 'vue';
+import { home, pricing } from '@/routes';
 
-defineProps<{
+const props = defineProps<{
     aiProvider: string;
     aiModel: string;
+    /** Same source as /tarifs (TierPricing). */
+    tiers: { label: string; quota: number }[];
+    /** SESSION_LIFETIME, as the server applies it. */
+    sessionMinutes: number;
 }>();
+
+const sessionLength = computed(() =>
+    props.sessionMinutes % 60 === 0
+        ? `${props.sessionMinutes / 60} heure${props.sessionMinutes > 60 ? 's' : ''}`
+        : `${props.sessionMinutes} minutes`,
+);
+
+const quotas = computed(() =>
+    props.tiers
+        .map((tier) => `${tier.quota} avec l'offre ${tier.label}`)
+        .join(', '),
+);
 
 // Replace with the group's real address before going to production.
 const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
@@ -32,7 +49,7 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
             <h1>Mentions légales, confidentialité et transparence IA</h1>
             <p class="updated">
                 Dernière mise à jour&nbsp;:
-                <time datetime="2026-12-14">14 décembre 2026</time>
+                <time datetime="2026-12-27">27 décembre 2026</time>
             </p>
             <p>
                 Cette page dit qui publie recettIA, quelles données
@@ -77,13 +94,18 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                 </p>
 
                 <h3>Hébergement</h3>
-                <p>L'application est hébergée chez Hetzner.</p>
+                <p>
+                    L'application est hébergée chez Hetzner Online GmbH
+                    (Allemagne), sur un serveur situé à Falkenstein.
+                </p>
 
                 <h3>Gratuité et durée</h3>
                 <p>
-                    recettIA ne vend rien et ne demande aucun paiement.
-                    L'application peut être mise hors ligne après l'évaluation
-                    du projet.
+                    recettIA ne vend rien et ne demande aucun paiement. La page
+                    <Link :href="pricing()">Offres</Link> montre deux offres et
+                    des prix indicatifs, sans commande possible&nbsp;: c'est un
+                    exercice de calcul. L'application peut être mise hors ligne
+                    après l'évaluation du projet.
                 </p>
             </section>
 
@@ -123,7 +145,7 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                     Garde votre session pendant que vous
                                     naviguez.
                                 </td>
-                                <td>2&nbsp;heures sans activité</td>
+                                <td>{{ sessionLength }} sans activité</td>
                                 <td>Oui, strictement nécessaire</td>
                             </tr>
                             <tr>
@@ -132,7 +154,7 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                     Protège les formulaires contre les envois
                                     faits à votre insu.
                                 </td>
-                                <td>2&nbsp;heures sans activité</td>
+                                <td>{{ sessionLength }} sans activité</td>
                                 <td>Oui, strictement nécessaire</td>
                             </tr>
                             <tr>
@@ -212,13 +234,27 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                     Nom, adresse e-mail, mot de passe (stocké
                                     sous forme hachée). Si vous les
                                     activez&nbsp;: double authentification et
-                                    clés d'accès (passkeys). Lien de
-                                    réinitialisation du mot de passe, valable
-                                    60&nbsp;minutes.
+                                    clés d'accès (passkeys). Votre offre (Free
+                                    ou Pro), votre limite d'appels et, le cas
+                                    échéant, votre rôle d'administrateur.
                                 </td>
                                 <td>Exécution du contrat</td>
-                                <td>Jusqu'à la suppression du compte</td>
-                                <td>Les auteurs&nbsp;; l'hébergeur Hetzner</td>
+                                <td>
+                                    Jusqu'à la suppression du compte. Quand un
+                                    administrateur change une offre sur la page
+                                    des utilisateurs, le journal du serveur
+                                    garde la date, son identifiant, le vôtre,
+                                    l'ancienne et la nouvelle offre, sans nom ni
+                                    e-mail. Cette ligne est effacée avec les
+                                    journaux, pas avec le compte.
+                                </td>
+                                <td>
+                                    Les auteurs&nbsp;; les administrateurs, qui
+                                    voient le nom, l'adresse e-mail, le rôle,
+                                    l'offre et le nombre d'appels à l'IA de
+                                    chaque utilisateur&nbsp;; l'hébergeur
+                                    Hetzner
+                                </td>
                             </tr>
                             <tr>
                                 <th scope="row">
@@ -239,18 +275,88 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                     dans notre base de données, pour que vous
                                     puissiez les enregistrer. Ils en sont
                                     effacés quand vous enregistrez le brouillon,
-                                    ou à l'expiration de la session
-                                    (2&nbsp;heures sans activité) par un
-                                    nettoyage automatique. Un texte refusé (trop
-                                    court ou trop long) suit le même chemin et
-                                    est effacé dès la page suivante. Un
-                                    brouillon enregistré, avec le texte de la
-                                    recette, est conservé jusqu'à la suppression
-                                    de votre compte.
+                                    ou à l'expiration de la session ({{
+                                        sessionLength
+                                    }}
+                                    sans activité) par un nettoyage automatique.
+                                    Un texte refusé (trop court ou trop long)
+                                    suit le même chemin et est effacé dès la
+                                    page suivante. Un brouillon enregistré, avec
+                                    le texte de la recette, est conservé jusqu'à
+                                    la suppression de votre compte.
                                 </td>
                                 <td>
                                     OpenRouter, Inc. (États-Unis) et le
-                                    fournisseur du modèle d'IA
+                                    fournisseur du modèle d'IA&nbsp;;
+                                    l'hébergeur Hetzner
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row">
+                                    Lecture d'une facture fournisseur par l'IA
+                                </th>
+                                <td>
+                                    Le texte que vous collez, ou le fichier
+                                    entier (PDF, JPG ou PNG). recettIA ne masque
+                                    rien&nbsp;: les noms, adresses et numéros de
+                                    compte (IBAN) qui s'y trouvent partent
+                                    aussi. Retirez-les avant l'envoi. L'IA
+                                    renvoie le fournisseur, la date et les
+                                    lignes avec leurs prix.
+                                </td>
+                                <td>Exécution du contrat</td>
+                                <td>
+                                    Le fichier n'est jamais enregistré par
+                                    recettIA&nbsp;: il reste dans l'espace
+                                    temporaire du serveur le temps de la
+                                    demande. Les lignes lues passent par votre
+                                    session, pour la page suivante seulement. Un
+                                    texte refusé (trop court ou trop long) suit
+                                    le même chemin.
+                                </td>
+                                <td>
+                                    OpenRouter, Inc. (États-Unis) et le
+                                    fournisseur du modèle d'IA&nbsp;;
+                                    l'hébergeur Hetzner
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Votre liste de prix</th>
+                                <td>
+                                    Pour chaque produit que vous
+                                    enregistrez&nbsp;: nom, taille du paquet,
+                                    prix, fournisseur, date et origine du prix.
+                                </td>
+                                <td>Exécution du contrat</td>
+                                <td>
+                                    Jusqu'à la suppression de votre compte.
+                                    Aucun écran ne permet encore de supprimer un
+                                    seul prix&nbsp;: écrivez-nous.
+                                </td>
+                                <td>
+                                    Vous seul dans l'application&nbsp;; les
+                                    auteurs, qui gèrent la base de
+                                    données&nbsp;; l'hébergeur Hetzner
+                                </td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Fiche et marge d'un plat</th>
+                                <td>
+                                    La marge cible que vous choisissez et les
+                                    prix que vous reliez aux ingrédients. Le
+                                    coût et le prix de vente conseillé sont
+                                    calculés à l'affichage, pas enregistrés.
+                                </td>
+                                <td>Exécution du contrat</td>
+                                <td>
+                                    Jusqu'à ce que vous retiriez la marge ou le
+                                    lien, ou jusqu'à la suppression de votre
+                                    compte
+                                </td>
+                                <td>
+                                    Vous seul dans l'application&nbsp;; les
+                                    auteurs, qui gèrent la base de
+                                    données&nbsp;; l'hébergeur Hetzner
                                 </td>
                             </tr>
                             <tr>
@@ -259,9 +365,10 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                     Nom du menu, semaine, sections, noms des
                                     plats validés et leurs allergènes. Jamais le
                                     texte de la recette, les quantités ni les
-                                    prix. Le visiteur qui scanne le QR code ne
-                                    donne aucune donnée et ne reçoit aucun
-                                    cookie.
+                                    prix. Le visiteur qui scanne le QR code n'a
+                                    rien à remplir et ne reçoit aucun cookie.
+                                    Comme pour toute page, le serveur web note
+                                    sa visite (dernière ligne du tableau).
                                 </td>
                                 <td>Exécution du contrat</td>
                                 <td>
@@ -277,21 +384,28 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                             <tr>
                                 <th scope="row">Journal des appels à l'IA</th>
                                 <td>
-                                    Date, compte, modèle, nombre de jetons,
+                                    Date, compte, fonction (recette ou facture),
+                                    fournisseur d'IA, modèle, nombre de jetons,
                                     coût, durée, résultat (succès ou type
-                                    d'erreur), message d'erreur technique.
-                                    Jamais le texte de la recette.
+                                    d'erreur), code d'erreur technique. Jamais
+                                    le texte de la recette ou de la facture, ni
+                                    le fichier ou son nom.
                                 </td>
                                 <td>
                                     Intérêt légitime&nbsp;: contrôler les coûts,
-                                    appliquer les quotas, prévenir les abus
+                                    appliquer les quotas, prévenir les abus. Il
+                                    sert aussi à compter les appels de chaque
+                                    utilisateur sur les pages d'administration.
                                 </td>
                                 <td>
                                     Aucune suppression automatique. Si vous
                                     supprimez votre compte, la ligne reste, mais
                                     sans lien vers vous.
                                 </td>
-                                <td>Les auteurs, dont les administrateurs</td>
+                                <td>
+                                    Les auteurs&nbsp;; les
+                                    administrateurs&nbsp;; l'hébergeur Hetzner
+                                </td>
                             </tr>
                             <tr>
                                 <th scope="row">Sessions de connexion</th>
@@ -301,8 +415,26 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                 </td>
                                 <td>Exécution du contrat</td>
                                 <td>
-                                    Effacées par un nettoyage automatique après
-                                    2&nbsp;heures sans activité
+                                    Inutilisables après {{ sessionLength }} sans
+                                    activité, puis effacées par un nettoyage
+                                    automatique
+                                </td>
+                                <td>Les auteurs&nbsp;; l'hébergeur Hetzner</td>
+                            </tr>
+                            <tr>
+                                <th scope="row">Journaux du serveur web</th>
+                                <td>
+                                    Pour chaque page demandée, avec ou sans
+                                    compte&nbsp;: adresse IP, date, adresse de
+                                    la page et navigateur utilisé.
+                                </td>
+                                <td>
+                                    Intérêt légitime&nbsp;: sécurité du site et
+                                    recherche des pannes
+                                </td>
+                                <td>
+                                    14&nbsp;jours, puis effacés par la rotation
+                                    des journaux
                                 </td>
                                 <td>Les auteurs&nbsp;; l'hébergeur Hetzner</td>
                             </tr>
@@ -310,11 +442,30 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                     </table>
                 </div>
 
+                <p>
+                    L'application tient aussi un journal technique de ses
+                    erreurs. Pour une analyse ou une requête à la base de
+                    données qui échoue, il garde le type et le code de l'erreur,
+                    l'endroit du code et, pour une analyse, le numéro du compte.
+                    Il ne garde jamais le texte d'une recette ou d'une facture.
+                </p>
+
+                <h3>Aucun e-mail envoyé</h3>
+                <p>
+                    recettIA n'envoie aucun e-mail&nbsp;: ni confirmation, ni
+                    publicité, ni lien pour un mot de passe perdu. Si vous avez
+                    perdu votre mot de passe, écrivez à
+                    <a :href="`mailto:${CONTACT_EMAIL}`">{{ CONTACT_EMAIL }}</a
+                    >. Un auteur le change à la main&nbsp;: rien n'est
+                    automatique.
+                </p>
+
                 <h3>Transfert hors de l'Union européenne</h3>
                 <p>
                     OpenRouter, Inc. est une société établie aux États-Unis.
-                    Quand vous lancez une analyse, le texte de votre recette
-                    quitte donc l'Union européenne.
+                    Quand vous lancez une analyse, le texte de votre recette, le
+                    texte de votre facture ou le fichier entier de la facture
+                    (PDF ou photo) quitte donc l'Union européenne.
                 </p>
                 <p>
                     Ce transfert suit la
@@ -340,10 +491,18 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                     </li>
                     <li>
                         Effacer votre compte&nbsp;: Paramètres, Profil, bouton
-                        «&nbsp;Supprimer le compte&nbsp;». Votre compte et les
-                        données qui y sont rattachées sont supprimés. Les lignes
-                        du journal des appels à l'IA restent, sans lien vers
-                        vous.
+                        «&nbsp;Supprimer le compte&nbsp;». Votre compte, vos
+                        plats, votre liste de prix, vos menus et vos clés
+                        d'accès sont supprimés tout de suite. Les lignes du
+                        journal des appels à l'IA restent, sans lien vers vous.
+                    </li>
+                    <li>
+                        Si vous étiez connecté sur d'autres appareils, ces
+                        sessions ne sont pas effacées en même temps que le
+                        compte. Elles ne donnent plus accès à rien et expirent
+                        seules, au plus tard {{ sessionMinutes }}&nbsp;minutes
+                        après leur dernière activité&nbsp;; un nettoyage
+                        automatique les efface ensuite.
                     </li>
                     <li>
                         Pour tout le reste, écrivez à
@@ -369,9 +528,18 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
 
                 <h3>Le modèle utilisé</h3>
                 <p>
-                    Quand vous cliquez sur «&nbsp;Analyser&nbsp;», recettIA
-                    envoie votre texte à un modèle d'IA par OpenRouter, au moyen
-                    du kit de développement <code>laravel/ai</code>.
+                    Quand vous cliquez sur «&nbsp;Analyser&nbsp;» (recette) ou
+                    sur «&nbsp;Lire la facture&nbsp;», recettIA envoie votre
+                    texte, ou le fichier de la facture, à un modèle d'IA par
+                    OpenRouter, au moyen du kit de développement
+                    <code>laravel/ai</code>.
+                </p>
+                <p>
+                    Un administrateur peut activer un mode démonstration
+                    («&nbsp;Simulé&nbsp;») pour toute l'application. Dans ce
+                    mode, rien n'est envoyé à un fournisseur d'IA&nbsp;: le
+                    résultat est un exemple fixe, signalé par la mention
+                    «&nbsp;Mode démonstration&nbsp;».
                 </p>
                 <p>
                     Modèle actuellement utilisé&nbsp;:
@@ -382,19 +550,24 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
 
                 <h3>Une analyse, pas une conversation</h3>
                 <p>
-                    Vous ne discutez pas avec l'IA. Elle reçoit votre texte une
-                    seule fois et renvoie une liste d'ingrédients, de quantités
-                    et d'allergènes. Le serveur vérifie le format de cette
-                    réponse avant de l'afficher.
+                    Vous ne discutez pas avec l'IA. Pour une recette, elle
+                    renvoie une liste d'ingrédients, de quantités et
+                    d'allergènes. Pour une facture, elle renvoie le fournisseur,
+                    la date et les lignes d'achat avec leurs prix. Le serveur
+                    vérifie le format de cette réponse avant de l'afficher.
                 </p>
-                <p>Le résultat porte la mention «&nbsp;Généré par IA&nbsp;».</p>
+                <p>
+                    Sur les deux écrans, le résultat porte la mention
+                    «&nbsp;Généré par IA&nbsp;».
+                </p>
 
                 <h3>L'IA peut se tromper</h3>
                 <p>
                     Les résultats peuvent être faux ou incomplets.
                     <strong>Vérifiez toujours les allergènes vous-même</strong>
-                    avant de les communiquer à vos clients. recettIA ne remplace
-                    pas votre vérification.
+                    avant de les communiquer à vos clients, et
+                    <strong>vérifiez toujours les prix</strong> avant de les
+                    enregistrer. recettIA ne remplace pas votre vérification.
                 </p>
 
                 <h3>Le menu QR n'utilise pas l'IA</h3>
@@ -407,10 +580,24 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
 
                 <h3>Des limites d'usage</h3>
                 <p>
-                    Chaque compte a un quota mensuel d'analyses, et un budget
-                    global plafonne le coût de l'IA pour tout le projet. Quand
-                    une limite est atteinte, recettIA n'appelle plus le modèle.
-                    Une analyse qui échoue ne compte pas dans votre quota.
+                    Le nombre d'appels à l'IA par mois dépend de l'offre du
+                    compte&nbsp;: {{ quotas }}. Les recettes et les factures
+                    comptent dans le même quota. Un administrateur peut fixer
+                    une autre limite pour un compte&nbsp;; les administrateurs
+                    n'ont pas de quota.
+                </p>
+                <p>
+                    Une analyse qui échoue ne compte pas. Une réponse sans aucun
+                    ingrédient ou sans aucune ligne d'achat compte. Un budget
+                    global plafonne aussi le coût de l'IA pour tout le projet.
+                    Quand une limite est atteinte, recettIA n'appelle plus le
+                    modèle.
+                </p>
+                <p>
+                    Rien n'est vendu et aucun paiement n'existe&nbsp;: seul un
+                    administrateur change l'offre d'un compte, à la main. Le
+                    détail est sur la page
+                    <Link :href="pricing()">Offres</Link>.
                 </p>
             </section>
         </main>
@@ -445,7 +632,7 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
         sans-serif;
 }
 
-:global(html.dark) .legal {
+:global(html.dark .legal) {
     --ink: #eef2ea;
     --green: #d9ef9d;
     --paper: #13201b;

@@ -212,9 +212,10 @@ test('the file name and the base64 content never reach the Laravel log', functio
     $output = file_get_contents($path);
     unlink($path);
 
-    expect($output)->toContain('Invoice analysis failed. RuntimeException: Bad request')
+    expect($output)->toContain('Invoice analysis failed. RuntimeException: [removed]')
         ->toContain('cURL error 7')
         ->toContain('[removed]')
+        ->not->toContain('Bad request')
         ->not->toContain('Dupont')
         ->not->toContain('48213')
         ->not->toContain('QUJD');

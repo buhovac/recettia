@@ -2,6 +2,7 @@
 
 use App\Enums\Tier;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 
 beforeEach(function () {
     config(['services.openrouter.quota_monthly' => 20, 'services.openrouter.quota_monthly_pro' => 200]);
@@ -95,4 +96,16 @@ test('an admin who changes their own tier stays an unlimited admin', function ()
     expect($admin->refresh()->is_admin)->toBeTrue();
     $this->get(route('admin.users'))->assertOk()
         ->assertInertia(fn ($page) => $page->where('users.0.limit', null));
+});
+
+test('a tier change is logged at the level production keeps, without name or email', function () {
+    Log::spy();
+    $admin = User::factory()->create(['is_admin' => true]);
+    $user = User::factory()->create();
+
+    $this->actingAs($admin)->patch(route('admin.users.tier.update', $user), ['tier' => 'pro']);
+
+    Log::shouldHaveReceived('warning')->once()->with('User tier changed', [
+        'admin_id' => $admin->id, 'user_id' => $user->id, 'old' => 'free', 'new' => 'pro',
+    ]);
 });

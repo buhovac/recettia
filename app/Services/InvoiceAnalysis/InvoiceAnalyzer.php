@@ -4,10 +4,15 @@ namespace App\Services\InvoiceAnalysis;
 
 use App\Ai\Agents\InvoiceExtractionAgent;
 use App\Enums\AiCallOutcome;
+use App\Enums\FakeAiScenario;
 use App\Models\AiCallLog;
 use App\Models\User;
+use App\Services\AiProvider\AiProviderSettings;
+use App\Services\AiProvider\FakeInvoiceModel;
+use App\Services\AiProvider\FakeRecipeModel;
 use App\Services\AiUsage\AiQuota;
 use App\Services\AiUsage\AiSpend;
+use App\Services\AiUsage\SafeError;
 use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -31,8 +36,11 @@ use Throwable;
  *
  * Every call writes one ai_call_logs row, whatever the outcome, and so does an
  * attempt blocked by the budget or the quota. Neither the invoice text nor the
- * file (its content or its name) is ever logged. There is no simulated mode for
- * invoices.
+ * file (its content or its name) is ever logged
+ * (SafeError).
+ *
+ * In simulated mode (AiProviderSettings), FakeInvoiceModel replaces the model
+ * call: the text or the file is not even read, and the row has is_fake = true.
  *
  * A file lives only as long as the request: it is read from PHP's temporary
  * upload, sent as base64 in the model request, and never stored anywhere.
@@ -70,6 +78,8 @@ class InvoiceAnalyzer
         private InvoiceValidator $validator,
         private AiSpend $spend,
         private AiQuota $quota,
+        private AiProviderSettings $provider,
+        private FakeInvoiceModel $fakeModel,
     ) {}
 
     /**
@@ -113,8 +123,6 @@ class InvoiceAnalyzer
             // Read the file only now: a blocked call must not load 5 MB for nothing.
             fn (): StructuredAgentResponse => InvoiceExtractionAgent::make()->prompt(self::FILE_PROMPT, [$this->attachmentFor($file, $mimeType)]),
             null,
-            // Whatever an error message may echo, it must not carry the file name.
-            [$file->getClientOriginalName()],
         );
     }
 
@@ -137,50 +145,60 @@ class InvoiceAnalyzer
      * What the text and the file share: budget, quota, the call, the check of the
      * answer, the log, and the sorting of every failure.
      *
-     * @param  Closure(): StructuredAgentResponse  $ask  Calls the model. Not run when the call is blocked.
+     * @param  Closure(): StructuredAgentResponse  $ask  Calls the model. Not run when the call is blocked or simulated.
      * @param  string|null  $pastedText  The text to compare the answer with, null for a file.
-     * @param  list<string>  $redact  Strings a logged error must not carry.
      */
-    private function run(InvoiceSource $source, ?User $user, Closure $ask, ?string $pastedText, array $redact = []): InvoiceAnalysisResult
+    private function run(InvoiceSource $source, ?User $user, Closure $ask, ?string $pastedText): InvoiceAnalysisResult
     {
-        $blocked = $this->blockedOutcome($user);
+        $scenario = $this->provider->activeScenario();
+        $simulated = $scenario !== null;
+        $blocked = $this->blockedOutcome($user, $simulated);
 
         if ($blocked !== null) {
-            $this->logBlocked($user, $blocked);
+            $this->logBlocked($user, $blocked, $simulated);
 
-            return InvoiceAnalysisResult::failure($blocked, $source);
+            return InvoiceAnalysisResult::failure($blocked, $source, $simulated);
         }
 
         $startedAt = hrtime(true);
         $response = null;
 
         try {
-            $response = $ask();
-            $invoice = $this->validator->validate($response->toArray(), $pastedText);
+            if ($scenario === null) {
+                $response = $ask();
+                $output = $response->toArray();
+            } else {
+                $output = $this->fakeModel->answer($scenario);
+                // A file still has no text to compare with, as in real mode.
+                $pastedText = $pastedText === null ? null : $this->fakeModel->documentText();
+            }
 
-            $this->log($user, $startedAt, AiCallOutcome::Success, $response);
+            $invoice = $this->validator->validate($output, $pastedText);
 
-            return InvoiceAnalysisResult::success($invoice);
+            $this->log($user, $startedAt, AiCallOutcome::Success, $response, scenario: $scenario);
+
+            return InvoiceAnalysisResult::success($invoice, $simulated);
         } catch (Throwable $exception) {
             $outcome = $this->outcomeFor($exception);
 
-            if ($outcome === AiCallOutcome::ProviderDown) {
-                report($exception);
+            if ($outcome === AiCallOutcome::ProviderDown && ! $simulated) {
+                SafeError::log('Invoice analysis failed.', $exception, $user);
             }
 
-            $this->log($user, $startedAt, $outcome, $response, $exception, $redact);
+            $this->log($user, $startedAt, $outcome, $response, $exception, $scenario);
 
-            return InvoiceAnalysisResult::failure($outcome, $source);
+            return InvoiceAnalysisResult::failure($outcome, $source, $simulated);
         }
     }
 
     /**
      * Budget first: a user must not wait for a quota reset that would change nothing.
      */
-    private function blockedOutcome(?User $user): ?AiCallOutcome
+    private function blockedOutcome(?User $user, bool $simulated): ?AiCallOutcome
     {
         return match (true) {
-            $this->spend->budgetExhausted() => AiCallOutcome::BudgetExhausted,
+            // A simulated call costs nothing: a spent budget must not block a demo.
+            ! $simulated && $this->spend->budgetExhausted() => AiCallOutcome::BudgetExhausted,
             $user !== null && $this->quota->exhaustedFor($user) => AiCallOutcome::QuotaExceeded,
             default => null,
         };
@@ -207,11 +225,11 @@ class InvoiceAnalyzer
         return Str::contains($messages, ['timed out', 'cURL error 28'], ignoreCase: true);
     }
 
-    private function logBlocked(?User $user, AiCallOutcome $outcome): void
+    private function logBlocked(?User $user, AiCallOutcome $outcome, bool $isFake): void
     {
         AiCallLog::create([
             'user_id' => $user?->id,
-            'is_fake' => false,
+            'is_fake' => $isFake,
             'feature' => self::FEATURE,
             'provider' => (string) config('ai.default'),
             'model' => (string) config('ai.providers.openrouter.models.text.default'),
@@ -224,18 +242,34 @@ class InvoiceAnalyzer
         ]);
     }
 
-    /**
-     * @param  list<string>  $redact
-     */
     private function log(
         ?User $user,
         int $startedAt,
         AiCallOutcome $outcome,
         ?AgentResponse $response,
         ?Throwable $exception = null,
-        array $redact = [],
+        ?FakeAiScenario $scenario = null,
     ): void {
         $cost = $response?->raw?->json('usage.cost');
+
+        if ($scenario !== null) {
+            // A simulated call costs nothing and is never billed.
+            AiCallLog::create([
+                'user_id' => $user?->id,
+                'is_fake' => true,
+                'feature' => self::FEATURE,
+                'provider' => FakeRecipeModel::PROVIDER,
+                'model' => $this->fakeModel->modelName($scenario),
+                'tokens_in' => 0,
+                'tokens_out' => 0,
+                'cost_usd' => '0',
+                'duration_ms' => (int) round((hrtime(true) - $startedAt) / 1_000_000),
+                'outcome' => $outcome,
+                'error' => $exception === null ? null : SafeError::describe($exception),
+            ]);
+
+            return;
+        }
 
         AiCallLog::create([
             'user_id' => $user?->id,
@@ -247,24 +281,7 @@ class InvoiceAnalyzer
             'cost_usd' => is_numeric($cost) ? (string) $cost : null,
             'duration_ms' => (int) round((hrtime(true) - $startedAt) / 1_000_000),
             'outcome' => $outcome,
-            'error' => $exception === null ? null : $this->errorText($exception, $redact),
+            'error' => $exception === null ? null : SafeError::describe($exception),
         ]);
-    }
-
-    /**
-     * An error message from the provider could echo what was sent: the file name,
-     * or a piece of the base64 content. Neither may reach the journal.
-     *
-     * @param  list<string>  $redact
-     */
-    private function errorText(Throwable $exception, array $redact): string
-    {
-        $message = preg_replace('/[A-Za-z0-9+\/=]{60,}/', '[removed]', $exception->getMessage()) ?? '';
-
-        foreach (array_filter($redact) as $secret) {
-            $message = str_ireplace($secret, '[removed]', $message);
-        }
-
-        return Str::limit(class_basename($exception).': '.$message, 490);
     }
 }

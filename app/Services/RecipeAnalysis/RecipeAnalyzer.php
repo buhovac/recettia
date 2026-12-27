@@ -11,6 +11,7 @@ use App\Services\AiProvider\AiProviderSettings;
 use App\Services\AiProvider\FakeRecipeModel;
 use App\Services\AiUsage\AiQuota;
 use App\Services\AiUsage\AiSpend;
+use App\Services\AiUsage\SafeError;
 use Illuminate\Support\Str;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
@@ -24,7 +25,7 @@ use Throwable;
  *
  * Every call writes one ai_call_logs row, whatever the outcome, and so does an
  * attempt blocked by the budget or the quota. The recipe text itself is never
- * logged.
+ * logged (SafeError).
  *
  * In simulated mode (AiProviderSettings), FakeRecipeModel replaces the model
  * call only: the rest runs as usual and the row is logged with is_fake = true.
@@ -72,7 +73,7 @@ class RecipeAnalyzer
             $outcome = $this->outcomeFor($exception);
 
             if ($outcome === AiCallOutcome::ProviderDown && $scenario === null) {
-                report($exception);
+                SafeError::log('Recipe analysis failed.', $exception, $user);
             }
 
             $this->log($user, $startedAt, $outcome, $response, $exception, $scenario);
@@ -155,7 +156,7 @@ class RecipeAnalyzer
                 'cost_usd' => '0',
                 'duration_ms' => (int) round((hrtime(true) - $startedAt) / 1_000_000),
                 'outcome' => $outcome,
-                'error' => $exception === null ? null : $this->errorText($exception),
+                'error' => $exception === null ? null : SafeError::describe($exception),
             ]);
 
             return;
@@ -171,12 +172,7 @@ class RecipeAnalyzer
             'cost_usd' => is_numeric($cost) ? (string) $cost : null,
             'duration_ms' => (int) round((hrtime(true) - $startedAt) / 1_000_000),
             'outcome' => $outcome,
-            'error' => $exception === null ? null : $this->errorText($exception),
+            'error' => $exception === null ? null : SafeError::describe($exception),
         ]);
-    }
-
-    private function errorText(Throwable $exception): string
-    {
-        return Str::limit(class_basename($exception).': '.$exception->getMessage(), 490);
     }
 }

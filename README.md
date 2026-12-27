@@ -156,8 +156,8 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 - [ ] Demo seeders (restaurant, price list, dishes, weekly menu): price list and dishes are done by `DemoKitchenSeeder`, the weekly menu is still to do
 
 **O3 · Accounts and access**
-- [x] Registration, login, logout, password reset (provided by the Laravel Vue starter kit, Fortify)
-- [ ] Email verification: **intentionally disabled** until SMTP is configured (production mail goes to the log for now). New accounts can use the app right away. Re-enabling takes two switches: `MustVerifyEmail` on `App\Models\User` and `Features::emailVerification()` in `config/fortify.php`.
+- [x] Registration, login, logout, password change in the settings (provided by the Laravel Vue starter kit, Fortify). Password reset by email is **switched off**: the app sends no email, a lost password is reset by hand on request (see `/legal`)
+- [ ] Email verification: **intentionally disabled** because the app sends no email (`MAIL_MAILER=log`, on purpose). New accounts can use the app right away. Re-enabling takes two switches: `MustVerifyEmail` on `App\Models\User` and `Features::emailVerification()` in `config/fortify.php`.
 - [x] Two roles, restaurateur and admin (see [Accounts and roles](#accounts-and-roles-o3))
 - [ ] Policies: a user only sees their own (or their restaurant's) data
 - [ ] Responsive layout usable on a phone
@@ -169,7 +169,7 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 
 **O5 · AI failure handling**
 - [x] Simulated AI provider with scenarios (success, timeout, provider down, credit exhausted, invalid JSON, no ingredients, rate limited); simulated calls are logged with `is_fake`, cost nothing and use no quota or budget ([D-004](docs/decisions/D-004-fournisseur-ia-simule.md))
-- [x] Admin setting to switch real / simulated and force a scenario at runtime (`/admin/ai-provider`), with a "Mode démonstration" notice on the analysis page
+- [x] Admin setting to switch real / simulated and force a scenario at runtime (`/admin/ai-provider`), with a "Mode démonstration" notice on the recipe and invoice pages; one setting covers both features
 - [x] Clear French message per outcome, recipe text kept in the form, non-AI features still reachable
 
 **O6 · Offer**
@@ -226,7 +226,7 @@ flowchart LR
     AI -.-> QUEUE
 ```
 
-The browser never talks to OpenRouter. The API key lives only in the server environment. Model calls go through the official Laravel AI SDK (`laravel/ai`), with OpenRouter as the default provider ([D-001](docs/decisions/D-001-laravel-ai-openrouter.md)). Tests replace the agent with `RecipeAnalysisAgent::fake()` and never reach OpenRouter. For live demos an admin can switch to a simulated provider (`FakeRecipeModel`), which replaces only the model call (O5, [D-004](docs/decisions/D-004-fournisseur-ia-simule.md)).
+The browser never talks to OpenRouter. The API key lives only in the server environment. Model calls go through the official Laravel AI SDK (`laravel/ai`), with OpenRouter as the default provider ([D-001](docs/decisions/D-001-laravel-ai-openrouter.md)). Tests replace the agent with `RecipeAnalysisAgent::fake()` and never reach OpenRouter. For live demos an admin can switch to a simulated provider (`FakeRecipeModel`), which replaces only the model call for recipes and invoices alike (`FakeInvoiceModel`) (O5, [D-004](docs/decisions/D-004-fournisseur-ia-simule.md)).
 
 ### Trust boundary
 
@@ -469,7 +469,7 @@ There are two roles, and no roles table: what the app does needs no more, and it
 
 ## AI failure handling (O5)
 
-Every case is reproducible without spending credit: an admin opens `/admin/ai-provider` (sidebar entry "Admin"), chooses "Simulé" and a scenario. The setting is saved in the `app_settings` table and applies to the next analysis, without editing the server `.env`; `AI_PROVIDER` / `AI_FAKE_SCENARIO` are only the fallback, and anything but `AI_PROVIDER=fake` means real. The simulated provider replaces only the model call: validation, outcome mapping, logging and messages run for real. Simulated calls are logged with `is_fake = true`, zero cost and tokens, never use quota and never count toward the budget or spending figures, and the budget guard is skipped for them (the per-user quota check still runs); the cost dashboard counts them apart with a "Simulé" badge. While the simulated mode is on, the analysis page shows "Mode démonstration : résultat simulé, ne pas utiliser pour de vrais allergènes". See [D-004](docs/decisions/D-004-fournisseur-ia-simule.md).
+Every case is reproducible without spending credit: an admin opens `/admin/ai-provider` (sidebar entry "Admin"), chooses "Simulé" and a scenario. The setting is saved in the `app_settings` table and applies to the next recipe or invoice analysis, without editing the server `.env`; `AI_PROVIDER` / `AI_FAKE_SCENARIO` are only the fallback, and anything but `AI_PROVIDER=fake` means real. The simulated provider replaces only the model call: validation, outcome mapping, logging and messages run for real. Simulated calls are logged with `is_fake = true`, zero cost and tokens, never use quota and never count toward the budget or spending figures, and the budget guard is skipped for them (the per-user quota check still runs); the cost dashboard counts them apart with a "Simulé" badge. While the simulated mode is on, the recipe page shows "Mode démonstration : résultat simulé, ne pas utiliser pour de vrais allergènes" and the invoice page the same notice with "de vrais prix". A simulated invoice is never read nor sent: the file is only validated, then a canned invoice is returned (names ending with "(simulé)"). The messages below are those of the recipe page; the invoice page has its own wording for the same outcomes (`no_ingredients` means no purchase line found). See [D-004](docs/decisions/D-004-fournisseur-ia-simule.md).
 
 | Case | How to trigger | What the user sees | What is preserved |
 |---|---|---|---|
@@ -637,7 +637,7 @@ compose.yaml              # optional local PostgreSQL 16
 ├── workflows/tests.yml   # CI: Pint, Larastan, Vite+ check, vue-tsc, build, Pest
 └── dependabot.yml
 app/
-├── Actions/Fortify/      # starter kit: user creation, password reset
+├── Actions/Fortify/      # starter kit: user creation
 ├── Ai/Agents/            # laravel/ai agents: RecipeAnalysisAgent (prompt + strict schema)
 ├── Console/Commands/     # recipe:try, one real model call to check the setup
 ├── Enums/                # Allergen (closed list of 14), AiCallOutcome

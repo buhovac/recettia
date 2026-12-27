@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Where the recipe analysis sends its model call.
+ * Where the recipe and invoice analyses send their model call.
  */
 enum AiProviderMode: string
 {

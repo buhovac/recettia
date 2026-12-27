@@ -94,7 +94,10 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                 </p>
 
                 <h3>Hébergement</h3>
-                <p>L'application est hébergée chez Hetzner Online GmbH (Allemagne), sur un serveur situé à Falkenstein.</p>
+                <p>
+                    L'application est hébergée chez Hetzner Online GmbH
+                    (Allemagne), sur un serveur situé à Falkenstein.
+                </p>
 
                 <h3>Gratuité et durée</h3>
                 <p>

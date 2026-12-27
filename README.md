@@ -496,8 +496,8 @@ First measurements with GPT-6 Luna (billed cost reported by OpenRouter): **about
 | Free tier: worst-case AI cost per user per month (absorbed) | 20 × $0.002 | $0.04 |
 | Pro tier: AI calls per month | `AI_QUOTA_MONTHLY_PRO` | 200 |
 | Pro tier: worst-case AI cost per user per month | 200 × $0.002 | $0.40 |
-| Pro tier: indicative monthly price | (AI cost in € + share of fixed costs) / (1 − 70 % margin), rounded to 0.50 € | 3.00 € |
-| Resulting margin | (price − cost per user) / price | 68 % |
+| Pro tier: indicative monthly price | (AI cost in € + share of fixed costs) / (1 − 70 % margin), rounded up to the next 0.50 € | 3.50 € |
+| Resulting margin | (price − cost per user) / price | 72.6 % |
 
 The formula, its assumptions and each step are in [D-005](docs/decisions/D-005-offres-et-prix.md). `App\Services\Pricing\TierPricing` computes them for `/tarifs`, and `PricingConsistencyTest` fails if the page, D-005 and this table disagree. The measures are to be refreshed from the production cost dashboard ("Par fonction").
 

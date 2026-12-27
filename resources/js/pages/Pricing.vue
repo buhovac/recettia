@@ -242,9 +242,8 @@ const features = [
                             {{ formatEur(calculation.exact_price_eur) }}
                         </li>
                         <li>
-                            Arrondi aux
-                            {{ formatEur(calculation.rounding_eur) }} les plus
-                            proches&nbsp;:
+                            Arrondi au multiple supérieur de
+                            {{ formatEur(calculation.rounding_eur) }}&nbsp;:
                             <strong>{{
                                 formatEur(calculation.price_eur)
                             }}</strong

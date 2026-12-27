@@ -17,7 +17,7 @@ O6 demande un prix qui découle des coûts observés. Le quota mensuel de D-003 
 | Offre | Appels à l'IA par mois | Prix indicatif par mois |
 | ----- | ---------------------- | ----------------------- |
 | Free  | 20                     | 0,00 €                  |
-| Pro   | 200                    | 3,00 €                  |
+| Pro   | 200                    | 3,50 €                  |
 
 - Les deux offres ouvrent les mêmes fonctions. Une analyse de recette et une lecture de facture comptent dans le même quota ; seuls `success` et `no_ingredients` le consomment (D-003).
 - L'offre est dans `users.tier` (`free` par défaut, enum `App\Enums\Tier`). Un admin la change sur `/admin/users` ou avec `php artisan user:set-tier <email> <free|pro>`.
@@ -49,7 +49,7 @@ L'offre Free reste à 0 € : son pire cas, 0,036 € par utilisateur et par moi
 
 ### Formule du prix
 
-`prix = arrondi((quota × coût_max × taux + frais_fixes ÷ utilisateurs_pro) ÷ (1 − marge))`
+`prix = arrondi_supérieur((quota × coût_max × taux + frais_fixes ÷ utilisateurs_pro) ÷ (1 − marge))`
 
 | Paramètre          | Valeur                            | Nature                                                    |
 | ------------------ | --------------------------------- | --------------------------------------------------------- |
@@ -59,7 +59,7 @@ L'offre Free reste à 0 € : son pire cas, 0,036 € par utilisateur et par moi
 | `frais_fixes`      | 6,00 € par mois                   | hypothèse : serveur 5 €, domaine 1 €                      |
 | `utilisateurs_pro` | 10                                | hypothèse                                                 |
 | `marge`            | 70 %                              | objectif, en pourcentage du prix                          |
-| `arrondi`          | aux 0,50 € les plus proches       | décision                                                  |
+| `arrondi`          | au multiple supérieur de 0,50 €       | décision : la marge réelle ne descend jamais sous l'objectif                                                  |
 
 ### Calcul du prix Pro
 
@@ -67,7 +67,7 @@ L'offre Free reste à 0 € : son pire cas, 0,036 € par utilisateur et par moi
 2. Part des frais fixes : 6,00 ÷ 10 = 0,60 €.
 3. Coût par utilisateur : 0,36 + 0,60 = 0,96 €.
 4. Avec la marge : 0,96 ÷ (1 − 0,70) = 3,20 €.
-5. Arrondi aux 0,50 € les plus proches : **3,00 €** par mois, soit une marge réelle de (3,00 − 0,96) ÷ 3,00 = 68 %.
+5. Arrondi au multiple supérieur de 0,50 € : **3,50 €** par mois, soit une marge réelle de (3,50 − 0,96) ÷ 3,50 = 72,6 %, au-dessus de l'objectif de 70 %.
 
 Tous ces nombres viennent de `App\Services\Pricing\TierPricing`, que lit la page `/tarifs`. `PricingConsistencyTest` échoue si ce fichier, le README et la classe divergent.
 

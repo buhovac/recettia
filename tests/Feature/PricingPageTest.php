@@ -40,7 +40,7 @@ test('guests and users see the two tiers', function (bool $loggedIn) {
             ->where('tiers.0.price_eur', '0.00')
             ->where('tiers.1.label', 'Pro')
             ->where('tiers.1.quota', 200)
-            ->where('tiers.1.price_eur', '3.00')
+            ->where('tiers.1.price_eur', '3.50')
             ->where('quotaMessage', fn (string $message) => str_contains($message, 'quota mensuel')));
 })->with(['guest' => [false], 'user' => [true]]);
 

@@ -35,7 +35,7 @@ class TierPricing
     /** Target margin, in percent of the price. */
     public const MARGIN_PCT = 70;
 
-    /** The price is rounded to the nearest multiple of this amount. */
+    /** The price is rounded up to a multiple of this amount, so the real margin never falls below the target. */
     public const ROUNDING_EUR = '0.50';
 
     public function highestUnitCostUsd(): BigDecimal
@@ -64,7 +64,7 @@ class TierPricing
         $cost = $this->worstCostEur(Tier::Pro)->plus($fixedShare);
         $exactPrice = $cost->multipliedBy(100)->dividedBy(100 - self::MARGIN_PCT, 4, RoundingMode::HalfUp);
         $price = $exactPrice
-            ->dividedBy(self::ROUNDING_EUR, 0, RoundingMode::HalfUp)
+            ->dividedBy(self::ROUNDING_EUR, 0, RoundingMode::Up)
             ->multipliedBy(self::ROUNDING_EUR);
         $realMargin = $price->isZero()
             ? BigDecimal::zero()

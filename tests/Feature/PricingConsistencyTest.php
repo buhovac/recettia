@@ -34,10 +34,22 @@ test('the formula gives the Pro price step by step', function () {
             'fixed_share_eur' => '0.60',
             'cost_eur' => '0.96',
             'exact_price_eur' => '3.20',
-            'price_eur' => '3.00',
-            'real_margin_pct' => '68',
+            'price_eur' => '3.50',
+            'real_margin_pct' => '72.6',
         ]);
 });
+
+test('rounding up keeps the real margin at or above the target', function (int $proQuota) {
+    config(['services.openrouter.quota_monthly_pro' => $proQuota]);
+    $c = app(TierPricing::class)->toArray()['calculation'];
+
+    // From the price itself, not from the displayed margin, which is rounded.
+    $margin = ((float) $c['price_eur'] - (float) $c['cost_eur']) / (float) $c['price_eur'] * 100;
+
+    expect($margin)->toBeGreaterThanOrEqual(TierPricing::MARGIN_PCT - 1e-9)
+        ->and((float) $c['price_eur'] - (float) $c['exact_price_eur'])->toBeLessThan((float) TierPricing::ROUNDING_EUR);
+    // 250 calls give exactly 3.50: an exact multiple is not rounded further.
+})->with([0, 1, 20, 200, 250, 251, 1000]);
 
 test('D-005 has the numbers of the page', function () {
     $document = documentText('docs/decisions/D-005-offres-et-prix.md');
@@ -66,7 +78,7 @@ test('D-005 has the numbers of the page', function () {
         ->toContain("{$c['fixed_monthly_eur']} ÷ {$c['paying_users']} = {$c['fixed_share_eur']} €")
         ->toContain("{$pro['worst_cost_eur']} + {$c['fixed_share_eur']} = {$c['cost_eur']} €")
         ->toContain("{$c['cost_eur']} ÷ (1 − {$share}) = {$c['exact_price_eur']} €")
-        ->toContain("Arrondi aux {$c['rounding_eur']} € les plus proches : {$c['price_eur']} € par mois")
+        ->toContain("Arrondi au multiple supérieur de {$c['rounding_eur']} € : {$c['price_eur']} € par mois")
         ->toContain("÷ {$c['price_eur']} = {$c['real_margin_pct']} %");
 });
 

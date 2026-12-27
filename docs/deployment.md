@@ -79,7 +79,7 @@ SSH uses port 22. For a different port, add `Port <n>` to the generated SSH conf
 
 ## How a deploy works
 
-The `deploy` job runs only on a **push to `main`**, and only after `php-quality`, `frontend` and `tests` have all passed. It uses the `production` environment and the concurrency group `deploy-production`: two deploys never overlap, a running deploy is never cancelled, and a newer push waits its turn. Runs on `main` are also exempt from the workflow-level "cancel superseded runs" rule, so a deploy can't be killed halfway.
+The `deploy` job runs only on a **push to `main`**, and only after `php-quality`, `frontend`, `tests` and `tests-postgres` have all passed. It uses the `production` environment and the concurrency group `deploy-production`: two deploys never overlap, a running deploy is never cancelled, and a newer push waits its turn. Runs on `main` are also exempt from the workflow-level "cancel superseded runs" rule, so a deploy can't be killed halfway.
 
 1. **Build on the runner**
     - Checkout, PHP 8.4, `composer install --no-dev --prefer-dist --optimize-autoloader`.

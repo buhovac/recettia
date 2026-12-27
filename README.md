@@ -180,7 +180,7 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 **O7 · Legal and transparency**
 - [x] Legal notice, privacy policy and AI transparency on one public page, `/legal` (route `legal`), linked from every page; checklist in [`docs/fiche-legale.md`](docs/fiche-legale.md)
 - [x] "Généré par IA" label and a `data-ai-generated="true"` marker on the analysis result
-- [x] Account and data deletion by the user (Settings > Profile), covered by `tests/Feature/AccountDeletionTest.php`
+- [x] Account and data deletion by the user (Settings > Profile), in one transaction, covered by `tests/Feature/AccountDeletionTest.php` and, on PostgreSQL, `AccountDeletionPostgresTest.php`
 
 ### Planned (supplementary, none promised)
 
@@ -512,7 +512,7 @@ The development and test budget is the course's OpenRouter key, capped at **$0.5
 - **Stored recipe text.** After a successful analysis, the pasted text and the validated result stay in the session (`pending_draft`) until the chef clicks "Save as draft" or the session expires (2 hours idle). The draft stores the text with the dish (`dishes.recipe_text`); it is deleted with the account (foreign-key cascade). The AI call log never holds it. The privacy page says so (issue #16).
 - **Provider routing (planned).** Request option `provider: { zdr: true, data_collection: "deny" }` to restrict routing to zero-data-retention endpoints that do not train on prompts. An EU-hosted provider option will be evaluated.
 - **Transfers outside the EU.** OpenRouter, Inc. is a US company, so the recipe text leaves the EU. The privacy page refers to OpenRouter's own privacy policy, which cites standard contractual clauses, and its data processing agreement; the group has signed and negotiated nothing separately (open question in `docs/fiche-legale.md`, issue #19).
-- **GDPR deletion.** A user can delete their account; dishes, recipe lines, allergens, ingredients and menus go with it (foreign-key cascades). AI call logs are kept for cost totals with `user_id` set to null. There is no automatic purge of the call log.
+- **GDPR deletion.** A user can delete their account; dishes, recipe lines, allergens, ingredients, menus, passkeys and any pending password reset token go with it, in one transaction (`DeleteUserAccount`: the dishes first, then the user, with foreign-key cascades). If it fails, nothing is deleted and the user stays logged in. AI call logs are kept for cost totals with `user_id` set to null. There is no automatic purge of the call log.
 - **AI transparency (AI Act art. 50).** `/legal#transparence-ia` names the provider and the model (read from `config/ai.php`), says the result can be wrong and that allergens must always be checked. The analysis screen links to it, and the result carries a "Généré par IA" label and a `data-ai-generated="true"` attribute (a minimal marker). The feature is single-shot analysis, not a chat, so there is no "you are talking to an AI" notice.
 - **Sensitive data** *(planned)*. Users will be told not to enter personal or sensitive data in recipe text.
 - **Secrets.** The OpenRouter key exists only in the server `.env`, never in the repository or the browser bundle.
@@ -617,13 +617,14 @@ Besides the starter kit's own tests (authentication, email verification, profile
 ## Deployment & CI/CD
 
 - **Git flow:** GitHub Flow. Work on `feature/<name>`, open a pull request, get a peer review, merge into `main`. `main` is production.
-- **CI (GitHub Actions, [`.github/workflows/tests.yml`](.github/workflows/tests.yml)):** runs on every pull request and every push to `main`, on PHP 8.4 and Node 22, with three jobs:
+- **CI (GitHub Actions, [`.github/workflows/tests.yml`](.github/workflows/tests.yml)):** runs on every pull request and every push to `main`, on PHP 8.4 and Node 22, with four jobs:
   - *PHP lint (Pint) and static analysis (Larastan)*
   - *Frontend lint, format, types and build*: `npm run build`, `npm run check`, `npm run types:check`
   - *Tests (Pest)*: `php artisan test` on SQLite in memory
+  - *Tests on PostgreSQL 16*: the same suite on a `postgres:16` service container, plus the `postgres` test group, which SQLite skips
 
-  No CI job connects to PostgreSQL. Dependabot checks the workflow's GitHub Actions weekly.
-- **Deploy (CD):** a fourth job, *Deploy to production (Hetzner)*, runs only on a push to `main` and only after the three CI jobs pass (GitHub Environment `production`, one deploy at a time, never cancelled midway). It builds on the runner (`composer install --no-dev`, `npm run build`), uploads an immutable release over SSH with rsync, links the shared `.env` and `storage`, runs `migrate --force` and `optimize`, switches the `current` symlink atomically, then health-checks `/up`. If the check fails, it rolls back to the previous release. The last 5 releases are kept. Server layout, one-time setup, required secrets and manual rollback: [`docs/deployment.md`](docs/deployment.md). Production URL is TBD.
+  Dependabot checks the workflow's GitHub Actions weekly.
+- **Deploy (CD):** a fifth job, *Deploy to production (Hetzner)*, runs only on a push to `main` and only after the four CI jobs pass (GitHub Environment `production`, one deploy at a time, never cancelled midway). It builds on the runner (`composer install --no-dev`, `npm run build`), uploads an immutable release over SSH with rsync, links the shared `.env` and `storage`, runs `migrate --force` and `optimize`, switches the `current` symlink atomically, then health-checks `/up`. If the check fails, it rolls back to the previous release. The last 5 releases are kept. Server layout, one-time setup, required secrets and manual rollback: [`docs/deployment.md`](docs/deployment.md). Production URL is TBD.
 
 ---
 

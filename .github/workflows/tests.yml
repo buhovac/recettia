@@ -15,7 +15,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# No database server in CI. Tests use SQLite in memory (phpunit.xml).
+# Every job uses SQLite (tests: in memory, phpunit.xml), except tests-postgres.
 # These overrides keep artisan from touching PostgreSQL during setup and build.
 env:
   DB_CONNECTION: sqlite
@@ -135,11 +135,74 @@ jobs:
       - name: Pest
         run: php artisan test
 
+  # Production runs PostgreSQL, which enforces foreign keys more strictly than SQLite.
+  tests-postgres:
+    name: Tests on PostgreSQL 16
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: recettia_test
+          POSTGRES_USER: recettia_test
+          POSTGRES_PASSWORD: recettia_test # throwaway database, not a secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recettia_test -d recettia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      # Pages render through Vite, so the manifest must exist before feature tests.
+      - name: Install npm dependencies and build assets
+        run: |
+          npm ci
+          npm run build
+
+      # Real environment variables win over the SQLite values of phpunit.xml.
+      - name: Pest
+        run: php artisan test
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: recettia_test
+          DB_USERNAME: recettia_test
+          DB_PASSWORD: recettia_test
+
   deploy:
     name: Deploy to production (Hetzner)
     # Only a push to main deploys, and only once every CI job above has passed.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [php-quality, frontend, tests]
+    needs: [php-quality, frontend, tests, tests-postgres]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:

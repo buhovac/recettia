@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\DeleteUserAccount;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
@@ -11,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class ProfileController extends Controller
 {
@@ -44,15 +46,24 @@ class ProfileController extends Controller
     }
 
     /**
-     * Delete the user's profile.
+     * Delete the user's account, then log out. If the deletion fails, nothing is
+     * deleted and the user stays logged in.
      */
-    public function destroy(ProfileDeleteRequest $request): RedirectResponse
+    public function destroy(ProfileDeleteRequest $request, DeleteUserAccount $deleteAccount): RedirectResponse
     {
-        $user = $request->user();
+        try {
+            $deleteAccount->handle($request->user());
+        } catch (Throwable $exception) {
+            report($exception);
 
-        Auth::logout();
+            return to_route('profile.edit')->withErrors([
+                'account' => "La suppression du compte a échoué. Rien n'a été supprimé : réessayez plus tard.",
+            ]);
+        }
 
-        $user->delete();
+        // Not logout(): it saves a new remember token, which would insert the
+        // deleted user again.
+        Auth::logoutCurrentDevice();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

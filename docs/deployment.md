@@ -1,6 +1,6 @@
 # Deployment
 
-recettIA deploys continuously to a single Hetzner server. Every push to `main` that passes CI is built on GitHub Actions and shipped over SSH as an immutable release directory. Going live means switching one symlink, and so does rolling back.
+recettIA deploys continuously to a single Hetzner server, located in Falkenstein (Germany). Every push to `main` that passes CI is built on GitHub Actions and shipped over SSH as an immutable release directory. Going live means switching one symlink, and so does rolling back.
 
 The pipeline lives in the `deploy` job of [`.github/workflows/tests.yml`](../.github/workflows/tests.yml).
 

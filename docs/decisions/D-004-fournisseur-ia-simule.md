@@ -1,7 +1,7 @@
 ---
 id: D-004
 titre: Un fournisseur d'IA simulé, choisi à l'exécution par un admin, remplace seulement l'appel au modèle
-statut: proposée
+statut: acceptée
 proposée-par: marko
 date: 2026-12-14
 ---

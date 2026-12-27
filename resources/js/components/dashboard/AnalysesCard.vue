@@ -16,6 +16,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { pricing } from '@/routes';
 import { aiUsage } from '@/routes/admin';
 import { analyze } from '@/routes/recipes';
 import type { AiQuotaSummary } from '@/types/aiQuota';
@@ -61,7 +62,20 @@ const remainingText = computed(() => {
             </CardDescription>
         </CardHeader>
 
-        <CardContent class="text-sm">
+        <CardContent class="flex flex-col gap-3 text-sm">
+            <p>
+                <span class="font-medium"
+                    >Offre {{ quota.tier.label
+                    }}<template v-if="quota.limit !== null">
+                        · {{ quota.used }}/{{ quota.limit }}</template
+                    ></span
+                >
+                <Link
+                    :href="pricing()"
+                    class="ml-2 underline underline-offset-4"
+                    >Voir les offres</Link
+                >
+            </p>
             <p v-if="budgetExhausted" class="flex items-start gap-2">
                 <CircleAlert
                     class="mt-0.5 size-4 shrink-0"

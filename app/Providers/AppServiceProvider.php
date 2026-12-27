@@ -31,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('viewAiUsage', fn (User $user): bool => $user->is_admin);
         Gate::define('manageAiProvider', fn (User $user): bool => $user->is_admin);
+        Gate::define('manageUsers', fn (User $user): bool => $user->is_admin);
     }
 
     /**

@@ -9,6 +9,7 @@ import {
     ListPlus,
     QrCode,
     Tags,
+    Users,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -24,7 +25,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import { aiProvider, aiUsage } from '@/routes/admin';
+import { aiProvider, aiUsage, users } from '@/routes/admin';
 import { analyze as invoices } from '@/routes/invoices';
 import { index as menus } from '@/routes/menus';
 import { index as prices } from '@/routes/prices';
@@ -66,12 +67,13 @@ const mainNavItems: NavItem[] = [
 
 const page = usePage();
 
-// Only hides the link: the server checks the viewAiUsage gate.
+// Only hides the link: the server checks the admin gates.
 const visibleNavItems = computed<NavItem[]>(() =>
     page.props.auth.user.is_admin
         ? [
               ...mainNavItems,
               { title: 'Coûts IA', href: aiUsage(), icon: CircleDollarSign },
+              { title: 'Utilisateurs', href: users(), icon: Users },
               { title: 'Admin', href: aiProvider(), icon: FlaskConical },
           ]
         : mainNavItems,

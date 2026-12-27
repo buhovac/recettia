@@ -28,7 +28,7 @@ test('an admin sees the page with every prop, 30 days by default', function () {
             ->component('admin/AiUsage')
             ->where('period', '30d')
             ->where('auth.user.is_admin', true)
-            ->hasAll(['totals', 'budget', 'by_outcome', 'by_model', 'top_users'])
+            ->hasAll(['totals', 'budget', 'by_outcome', 'by_model', 'by_feature', 'top_users'])
             ->has('daily', 30)
             ->has('recent', 1));
 });

@@ -1,7 +1,7 @@
 ---
 id: D-001
 titre: Les appels au modèle passent par laravel/ai, fournisseur OpenRouter, modèle openai/gpt-6-luna par défaut
-statut: proposée
+statut: acceptée
 proposée-par: anyssa
 date: 2026-11-24
 ---

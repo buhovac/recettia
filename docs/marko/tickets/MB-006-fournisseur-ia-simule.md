@@ -1,10 +1,10 @@
 ---
 id: MB-006
 titre: Fournisseur d'IA simulé et scénarios d'erreur choisis par un admin (étape 2, O5)
-statut: en cours
+statut: fusionné
 branche: feature/fake-ai-provider
 créé: 2026-12-14
-mis-à-jour: 2026-12-14
+mis-à-jour: 2026-12-27
 ---
 
 ## Contexte
@@ -25,3 +25,4 @@ O5 : montrer chaque erreur de l'IA à la demande, sans dépenser de crédit ni a
 ## Journal du ticket
 
 - 2026-12-14 : créé. Code, tests et documentation écrits. Tests, Pint, Larastan, `vp check`, `types:check` et build passent en local. Pas encore vu dans un navigateur.
+- 2026-12-27 : PR #26 fusionnée ; statut corrigé.

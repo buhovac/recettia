@@ -6,6 +6,8 @@ use App\Enums\AiCallOutcome;
 use App\Enums\AiUsagePeriod;
 use App\Models\AiCallLog;
 use App\Models\User;
+use App\Services\InvoiceAnalysis\InvoiceAnalyzer;
+use App\Services\RecipeAnalysis\RecipeAnalyzer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -41,7 +43,7 @@ class AiUsageReport
         $from = $period->startsAt();
 
         $logs = AiCallLog::query()
-            ->select(['id', 'user_id', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'outcome', 'is_fake', 'created_at'])
+            ->select(['id', 'user_id', 'feature', 'model', 'tokens_in', 'tokens_out', 'cost_usd', 'duration_ms', 'outcome', 'is_fake', 'created_at'])
             ->when($from, fn ($query) => $query->where('created_at', '>=', $from))
             ->get()
             ->toBase();
@@ -55,6 +57,7 @@ class AiUsageReport
             'daily' => $this->daily($calls, $from),
             'by_outcome' => $this->byOutcome($logs),
             'by_model' => $this->byModel($calls),
+            'by_feature' => $this->byFeature($calls),
             'top_users' => $this->topUsers($calls),
             'simulated' => $this->simulated($simulated),
             'recent' => $this->recent($from),
@@ -195,6 +198,38 @@ class AiUsageReport
     }
 
     /**
+     * What one call of each function costs: the evidence behind D-005. Like the
+     * other averages, calls without a reported cost are left out of the average.
+     *
+     * @param  Collection<int, AiCallLog>  $logs
+     * @return list<array{feature: string, label: string, calls: int, cost_usd: string, avg_cost_usd: string|null}>
+     */
+    private function byFeature(Collection $logs): array
+    {
+        return array_values($logs
+            ->groupBy('feature')
+            ->sortByDesc(fn (Collection $group): int => $this->spend->sum($group))
+            ->map(function (Collection $group, int|string $feature): array {
+                $billed = $group->filter(fn (AiCallLog $log): bool => $log->cost_usd !== null);
+
+                return [
+                    'feature' => (string) $feature,
+                    'label' => match ($feature) {
+                        RecipeAnalyzer::FEATURE => 'Analyse de recette',
+                        InvoiceAnalyzer::FEATURE => 'Lecture de facture',
+                        default => (string) $feature,
+                    },
+                    'calls' => $group->count(),
+                    'cost_usd' => $this->cost($group),
+                    'avg_cost_usd' => $billed->isEmpty()
+                        ? null
+                        : $this->spend->toUsd((int) round($this->spend->sum($billed) / $billed->count())),
+                ];
+            })
+            ->all());
+    }
+
+    /**
      * @param  Collection<int, AiCallLog>  $logs
      * @return list<array{name: string, email: string|null, calls: int, cost_usd: string, quota: array{used: int, limit: int|null}|null}>
      */
@@ -206,7 +241,7 @@ class AiUsageReport
             ->sortByDesc(fn (Collection $group): int => $this->spend->sum($group))
             ->take(self::TOP_USERS);
 
-        $users = User::query()->whereKey($groups->keys()->all())->get(['id', 'name', 'email', 'is_admin', 'ai_quota_monthly'])->keyBy('id');
+        $users = User::query()->whereKey($groups->keys()->all())->get(['id', 'name', 'email', 'is_admin', 'ai_quota_monthly', 'tier'])->keyBy('id');
 
         return array_values($groups
             ->map(function (Collection $group, int|string $userId) use ($users): array {

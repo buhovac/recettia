@@ -604,7 +604,7 @@ test('an error message that echoes the file name or the file content does not re
     expect($result->outcome)->toBe(AiCallOutcome::ProviderDown);
 
     $error = AiCallLog::sole()->error;
-    expect($error)->toContain('RuntimeException: Bad request for')
+    expect($error)->toBe('RuntimeException: [removed]')
         ->and($error)->not->toContain('Dupont')
         ->and($error)->not->toContain('48213')
         ->and($error)->not->toContain($content)

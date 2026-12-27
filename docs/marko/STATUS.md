@@ -2,7 +2,8 @@
 
 ## Où j'en suis
 
-MB-009 (O5) est codé et testé en local sur `feat/invoice-simulated-mode`, basée sur `feat/stage6-tiers` : le mode simulé couvre aussi les factures, et le journal de Laravel ne reçoit plus ni nom de fichier ni base64.
+MB-010 (O7) est codé et testé en local sur `feat/legal-update`, basée sur `feat/invoice-simulated-mode` : `/legal` et la fiche légale remises à jour, messages d'erreur sans texte de l'utilisateur, issues 21 à 24.
+MB-009 (O5) est commité sur `feat/invoice-simulated-mode`, basée sur `feat/stage6-tiers` : le mode simulé couvre aussi les factures, et le journal de Laravel ne reçoit plus ni nom de fichier ni base64.
 MB-008 (étape 6, O6) est commité sur `feat/stage6-tiers`, PR pas encore ouverte : offres Free et Pro, `/tarifs`, `/admin/users`, coûts par fonction et D-005.
 MB-007 (suppression du compte sur PostgreSQL) est en revue, PR #35.
 MB-005 (page légale, PR #25) et MB-006 (fournisseur d'IA simulé, PR #26) sont fusionnés.
@@ -21,9 +22,10 @@ MB-004 est fusionné par la PR #11. Les PR #8, #9 et #10 sont fusionnées, leurs
 | MB-007 | Suppression du compte sur PostgreSQL          | en revue (PR #35)           |
 | MB-008 | Offres Free et Pro, page /tarifs (O6)         | en cours                    |
 | MB-009 | Mode simulé pour les factures (O5)            | en cours                    |
+| MB-010 | Page légale et fiche remises à jour (O7)      | en cours                    |
 
 ## Prochaine action
 
 1. Relire `git diff`, essayer `/tarifs` et `/admin/users` dans un navigateur, ouvrir la PR de MB-008, puis celle de MB-009.
-2. PR juridique : `Legal.vue` et `docs/fiche-legale.md` (factures, offres, liste des utilisateurs pour les admins).
+2. Fusionner d'abord la PR #35 : la page légale promet la suppression du compte. Puis PR de MB-010, avec la décision de l'issue 18, les cookies en production (issue 20) et le marquage chez le fournisseur.
 3. Avant la remise, reporter les coûts moyens de production dans D-005 et vérifier `AI_PROVIDER` et `AI_QUOTA_MONTHLY` dans le `.env` de production.

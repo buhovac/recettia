@@ -116,6 +116,10 @@ const formatQuantity = (quantity: number): string =>
     new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 2 }).format(
         quantity,
     );
+
+// Same style as the warning of the invoice page.
+const noticeClass =
+    'flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100';
 </script>
 
 <template>
@@ -128,6 +132,18 @@ const formatQuantity = (quantity: number): string =>
         />
 
         <form class="flex flex-col gap-3" @submit.prevent="submit">
+            <div id="privacy-notice" role="note" :class="noticeClass">
+                <TriangleAlert
+                    class="mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                />
+                <p>
+                    Collez seulement la recette, sans données personnelles (nom,
+                    adresse, téléphone, information de santé) : le texte est
+                    envoyé à un service d'IA (OpenRouter, États-Unis).
+                </p>
+            </div>
+
             <Label for="recipe_text">Texte de la recette</Label>
             <textarea
                 id="recipe_text"
@@ -135,7 +151,7 @@ const formatQuantity = (quantity: number): string =>
                 name="recipe_text"
                 rows="8"
                 :maxlength="maxLength"
-                aria-describedby="ai-notice"
+                aria-describedby="privacy-notice ai-notice"
                 required
                 placeholder="Risotto aux crevettes pour 4 personnes : 320 g de riz arborio, 400 g de crevettes décortiquées…"
                 class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"

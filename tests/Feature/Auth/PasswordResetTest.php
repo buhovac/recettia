@@ -1,95 +1,66 @@
 <?php
 
-namespace Tests\Feature\Auth;
-
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Fortify\Features;
-use Tests\TestCase;
+use Symfony\Component\Finder\Finder;
 
-class PasswordResetTest extends TestCase
-{
-    use RefreshDatabase;
+/*
+ * Password reset by email is switched off: recettIA sends no email. A lost
+ * password is reset by hand, on request (see /legal).
+ */
 
-    protected function setUp(): void
-    {
-        parent::setUp();
+test('the reset routes do not exist', function (string $method, string $uri) {
+    Notification::fake();
+    $user = User::factory()->create();
 
-        $this->skipUnlessFortifyHas(Features::resetPasswords());
-    }
+    $this->call($method, $uri, [
+        'email' => $user->email,
+        'token' => 'any-token',
+        'password' => 'another-password-123',
+        'password_confirmation' => 'another-password-123',
+    ])->assertNotFound();
 
-    public function test_reset_password_link_screen_can_be_rendered()
-    {
-        $response = $this->get(route('password.request'));
+    Notification::assertNothingSent();
+    expect(DB::table('password_reset_tokens')->count())->toBe(0)
+        ->and(Hash::check('password', $user->refresh()->password))->toBeTrue();
+})->with([
+    'request form' => ['GET', '/forgot-password'],
+    'send the link' => ['POST', '/forgot-password'],
+    'reset form' => ['GET', '/reset-password/any-token'],
+    'save the new password' => ['POST', '/reset-password'],
+]);
 
-        $response->assertOk();
-    }
+test('the feature is off, and the table stays for the account deletion', function () {
+    expect(Features::enabled(Features::resetPasswords()))->toBeFalse()
+        ->and(Route::has('password.request'))->toBeFalse()
+        ->and(Route::has('password.email'))->toBeFalse()
+        ->and(Route::has('password.reset'))->toBeFalse()
+        ->and(Route::has('password.update'))->toBeFalse()
+        // Changing a known password in the settings still works.
+        ->and(Route::has('user-password.update'))->toBeTrue()
+        ->and(Schema::hasTable('password_reset_tokens'))->toBeTrue();
+});
 
-    public function test_reset_password_link_can_be_requested()
-    {
-        Notification::fake();
+test('the login page offers no reset link', function () {
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('auth/Login')->missing('canResetPassword'));
 
-        $user = User::factory()->create();
+    expect(file_get_contents(resource_path('js/pages/auth/Login.vue')))
+        ->not->toContain('oublié')
+        ->not->toContain('forgot-password')
+        ->not->toContain('@/routes/password');
+});
 
-        $this->post(route('password.email'), ['email' => $user->email]);
+test('no code of the application sends an email', function () {
+    $files = Finder::create()->files()->in([app_path(), base_path('routes'), base_path('bootstrap')])->name('*.php')
+        ->contains('/Mail::|Mailable|Notification::|->notify\(|sendEmailVerificationNotification|sendPasswordResetNotification|Password::sendResetLink/');
 
-        Notification::assertSentTo($user, ResetPassword::class);
-    }
-
-    public function test_reset_password_screen_can_be_rendered()
-    {
-        Notification::fake();
-
-        $user = User::factory()->create();
-
-        $this->post(route('password.email'), ['email' => $user->email]);
-
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
-            $response = $this->get(route('password.reset', $notification->token));
-
-            $response->assertOk();
-
-            return true;
-        });
-    }
-
-    public function test_password_can_be_reset_with_valid_token()
-    {
-        Notification::fake();
-
-        $user = User::factory()->create();
-
-        $this->post(route('password.email'), ['email' => $user->email]);
-
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
-            $response = $this->post(route('password.update'), [
-                'token' => $notification->token,
-                'email' => $user->email,
-                'password' => 'password',
-                'password_confirmation' => 'password',
-            ]);
-
-            $response
-                ->assertSessionHasNoErrors()
-                ->assertRedirect(route('login'));
-
-            return true;
-        });
-    }
-
-    public function test_password_cannot_be_reset_with_invalid_token(): void
-    {
-        $user = User::factory()->create();
-
-        $response = $this->post(route('password.update'), [
-            'token' => 'invalid-token',
-            'email' => $user->email,
-            'password' => 'newpassword123',
-            'password_confirmation' => 'newpassword123',
-        ]);
-
-        $response->assertSessionHasErrors('email');
-    }
-}
+    expect(iterator_count($files))->toBe(0)
+        ->and(Features::enabled(Features::emailVerification()))->toBeFalse();
+});

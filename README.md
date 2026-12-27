@@ -156,8 +156,8 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 - [ ] Demo seeders (restaurant, price list, dishes, weekly menu): price list and dishes are done by `DemoKitchenSeeder`, the weekly menu is still to do
 
 **O3 · Accounts and access**
-- [x] Registration, login, logout, password reset (provided by the Laravel Vue starter kit, Fortify)
-- [ ] Email verification: **intentionally disabled** until SMTP is configured (production mail goes to the log for now). New accounts can use the app right away. Re-enabling takes two switches: `MustVerifyEmail` on `App\Models\User` and `Features::emailVerification()` in `config/fortify.php`.
+- [x] Registration, login, logout, password change in the settings (provided by the Laravel Vue starter kit, Fortify). Password reset by email is **switched off**: the app sends no email, a lost password is reset by hand on request (see `/legal`)
+- [ ] Email verification: **intentionally disabled** because the app sends no email (`MAIL_MAILER=log`, on purpose). New accounts can use the app right away. Re-enabling takes two switches: `MustVerifyEmail` on `App\Models\User` and `Features::emailVerification()` in `config/fortify.php`.
 - [x] Two roles, restaurateur and admin (see [Accounts and roles](#accounts-and-roles-o3))
 - [ ] Policies: a user only sees their own (or their restaurant's) data
 - [ ] Responsive layout usable on a phone
@@ -636,7 +636,7 @@ compose.yaml              # optional local PostgreSQL 16
 ├── workflows/tests.yml   # CI: Pint, Larastan, Vite+ check, vue-tsc, build, Pest
 └── dependabot.yml
 app/
-├── Actions/Fortify/      # starter kit: user creation, password reset
+├── Actions/Fortify/      # starter kit: user creation
 ├── Ai/Agents/            # laravel/ai agents: RecipeAnalysisAgent (prompt + strict schema)
 ├── Console/Commands/     # recipe:try, one real model call to check the setup
 ├── Enums/                # Allergen (closed list of 14), AiCallOutcome

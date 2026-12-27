@@ -151,3 +151,21 @@ test('no page or component links to the Laravel starter kit', function () {
 
     expect(iterator_count($files))->toBe(0);
 });
+
+test('the page says that no email is sent and how a lost password is handled', function () {
+    expect(legalText())
+        ->toContain("recettIA n'envoie aucun e-mail")
+        ->toContain('Un auteur le change à la main')
+        ->not->toContain('réinitialisation du mot de passe');
+});
+
+test('the page describes the web server logs and the error log', function () {
+    expect(legalText())
+        ->toContain('Journaux du serveur web</th>')
+        ->toContain('adresse IP, date, adresse de la page et navigateur utilisé')
+        ->toContain('14 jours, puis effacés par la rotation des journaux')
+        ->toContain("Il ne garde jamais le texte d'une recette ou d'une facture.")
+        // The access log also covers the visitors of a public menu.
+        ->not->toContain('ne donne aucune donnée')
+        ->and(file_get_contents(base_path('docs/deployment.md')))->toContain('kept 14 days by the server\'s log rotation');
+});

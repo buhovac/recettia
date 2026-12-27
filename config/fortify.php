@@ -162,8 +162,9 @@ return [
 
     'features' => [
         Features::registration(),
-        Features::resetPasswords(),
-        // Disabled until SMTP is configured (MAIL_MAILER=log in production).
+        // recettIA sends no email (MAIL_MAILER=log, on purpose): no reset link and no
+        // verification email. A lost password is reset by hand, on request (/legal).
+        // Features::resetPasswords(),
         // Re-enable together with `implements MustVerifyEmail` on App\Models\User.
         // Features::emailVerification(),
         Features::twoFactorAuthentication([

@@ -46,6 +46,10 @@ Do these once, on the server and in GitHub. Keep real values out of this reposit
     ```
 
 - [ ] `shared/.env` exists with mode `600` and contains at least `APP_NAME`, `APP_ENV=production`, `APP_KEY` (generate it once with `php artisan key:generate --show`), `APP_DEBUG=false`, `APP_URL`, `DB_CONNECTION=pgsql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`. Use [`.env.example`](../.env.example) as the template.
+- [ ] Logs and mail in `shared/.env`:
+    - `LOG_CHANNEL=daily` and `LOG_DAILY_DAYS=14`: one application log per day, deleted after 14 days. `LOG_LEVEL=warning`.
+    - `MAIL_MAILER=log` is intentional: the app sends no email. Password reset by email is switched off (`config/fortify.php`); a lost password is reset by hand, on request. With `LOG_LEVEL=warning` nothing is written either, because the log mailer writes at the `debug` level.
+    - The Nginx access logs (IP address, URL, browser) are kept 14 days by the server's log rotation, as `/legal` says. Change both together.
 - [ ] The PostgreSQL database and role exist, and the role owns the database (migrations create tables).
 - [ ] Nginx passes the **resolved** path to PHP-FPM, so a symlink switch takes effect without reloading FPM and OPcache never serves a stale release:
 

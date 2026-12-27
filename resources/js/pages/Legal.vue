@@ -231,11 +231,9 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                     Nom, adresse e-mail, mot de passe (stocké
                                     sous forme hachée). Si vous les
                                     activez&nbsp;: double authentification et
-                                    clés d'accès (passkeys). Lien de
-                                    réinitialisation du mot de passe, valable
-                                    60&nbsp;minutes. Votre offre (Free ou Pro),
-                                    votre limite d'appels et, le cas échéant,
-                                    votre rôle d'administrateur.
+                                    clés d'accès (passkeys). Votre offre (Free
+                                    ou Pro), votre limite d'appels et, le cas
+                                    échéant, votre rôle d'administrateur.
                                 </td>
                                 <td>Exécution du contrat</td>
                                 <td>
@@ -244,8 +242,8 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                     des utilisateurs, le journal du serveur
                                     garde la date, son identifiant, le vôtre,
                                     l'ancienne et la nouvelle offre, sans nom ni
-                                    e-mail. Cette ligne n'est pas effacée avec
-                                    le compte.
+                                    e-mail. Cette ligne est effacée avec les
+                                    journaux, pas avec le compte.
                                 </td>
                                 <td>
                                     Les auteurs&nbsp;; les administrateurs, qui
@@ -364,9 +362,10 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                     Nom du menu, semaine, sections, noms des
                                     plats validés et leurs allergènes. Jamais le
                                     texte de la recette, les quantités ni les
-                                    prix. Le visiteur qui scanne le QR code ne
-                                    donne aucune donnée et ne reçoit aucun
-                                    cookie.
+                                    prix. Le visiteur qui scanne le QR code n'a
+                                    rien à remplir et ne reçoit aucun cookie.
+                                    Comme pour toute page, le serveur web note
+                                    sa visite (dernière ligne du tableau).
                                 </td>
                                 <td>Exécution du contrat</td>
                                 <td>
@@ -419,9 +418,44 @@ const CONTACT_EMAIL = 'marko.buhovac@ifosup.wavre.be';
                                 </td>
                                 <td>Les auteurs&nbsp;; l'hébergeur Hetzner</td>
                             </tr>
+                            <tr>
+                                <th scope="row">Journaux du serveur web</th>
+                                <td>
+                                    Pour chaque page demandée, avec ou sans
+                                    compte&nbsp;: adresse IP, date, adresse de
+                                    la page et navigateur utilisé.
+                                </td>
+                                <td>
+                                    Intérêt légitime&nbsp;: sécurité du site et
+                                    recherche des pannes
+                                </td>
+                                <td>
+                                    14&nbsp;jours, puis effacés par la rotation
+                                    des journaux
+                                </td>
+                                <td>Les auteurs&nbsp;; l'hébergeur Hetzner</td>
+                            </tr>
                         </tbody>
                     </table>
                 </div>
+
+                <p>
+                    L'application tient aussi un journal technique de ses
+                    erreurs. Pour une analyse ou une requête à la base de
+                    données qui échoue, il garde le type et le code de l'erreur,
+                    l'endroit du code et, pour une analyse, le numéro du compte.
+                    Il ne garde jamais le texte d'une recette ou d'une facture.
+                </p>
+
+                <h3>Aucun e-mail envoyé</h3>
+                <p>
+                    recettIA n'envoie aucun e-mail&nbsp;: ni confirmation, ni
+                    publicité, ni lien pour un mot de passe perdu. Si vous avez
+                    perdu votre mot de passe, écrivez à
+                    <a :href="`mailto:${CONTACT_EMAIL}`">{{ CONTACT_EMAIL }}</a
+                    >. Un auteur le change à la main&nbsp;: rien n'est
+                    automatique.
+                </p>
 
                 <h3>Transfert hors de l'Union européenne</h3>
                 <p>

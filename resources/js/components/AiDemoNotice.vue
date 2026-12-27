@@ -3,10 +3,22 @@ import { usePage } from '@inertiajs/vue3';
 import { FlaskConical } from '@lucide/vue';
 import { computed } from 'vue';
 
+const props = withDefaults(
+    defineProps<{
+        /** What the simulated result must not be used for. */
+        subject?: string;
+        /** The result on screen is simulated, whatever the current mode is. */
+        simulated?: boolean;
+    }>(),
+    { subject: 'allergènes', simulated: false },
+);
+
 const page = usePage();
 
 // Shared by HandleInertiaRequests: true while an admin has chosen the simulated provider.
-const active = computed(() => page.props.aiDemoMode === true);
+const active = computed(
+    () => props.simulated || page.props.aiDemoMode === true,
+);
 </script>
 
 <template>
@@ -20,7 +32,7 @@ const active = computed(() => page.props.aiDemoMode === true);
         <FlaskConical class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
             <strong>Mode démonstration&nbsp;:</strong> résultat simulé, ne pas
-            utiliser pour de vrais allergènes.
+            utiliser pour de vrais {{ subject }}.
         </p>
     </div>
 </template>

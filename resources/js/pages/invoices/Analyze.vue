@@ -4,9 +4,11 @@ import { ExternalLink, FileText, Save, TriangleAlert, X } from '@lucide/vue';
 import { useMediaQuery } from '@vueuse/core';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InvoiceAnalysisController from '@/actions/App/Http/Controllers/InvoiceAnalysisController';
+import AiDemoNotice from '@/components/AiDemoNotice.vue';
 import AlertError from '@/components/AlertError.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -38,6 +40,8 @@ type Analysis = {
         warnings: string[];
         source: Source;
     } | null;
+    /** Produced by the simulated provider, without any model call. */
+    simulated: boolean;
 };
 
 type Quota = {
@@ -299,6 +303,9 @@ const warnings = ref<string[]>([]);
 // Where the lines on screen come from, which may differ from the chosen mode.
 const resultSource = ref<Source>('text');
 
+// Stays with the lines on screen, even once an admin is back to the real mode.
+const resultSimulated = ref(false);
+
 // Each new analysis replaces the table, even one identical to the last: it
 // is applied when the request succeeds, not when the props change (Inertia
 // keeps the props it already has when the answer is the same, and the chef
@@ -327,6 +334,7 @@ const applyAnalysis = (analysis: Analysis | null) => {
     }));
     warnings.value = invoice?.warnings ?? [];
     resultSource.value = source;
+    resultSimulated.value = analysis.simulated;
     showReadDocument(
         invoice !== null && source === 'file' ? submittedFile : null,
     );
@@ -656,6 +664,8 @@ const fileInputClass =
                 L'IA lit la facture, cela peut prendre quelques secondes.
             </p>
 
+            <AiDemoNotice subject="prix" :simulated="resultSimulated" />
+
             <AlertError
                 v-if="analysis?.error"
                 :errors="[analysis.error]"
@@ -758,7 +768,10 @@ const fileInputClass =
                 data-ai-generated="true"
                 @submit.prevent="savePrices"
             >
-                <h3 class="text-lg font-semibold">Lignes lues</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-lg font-semibold">Lignes lues</h3>
+                    <Badge variant="secondary">Généré par IA</Badge>
+                </div>
 
                 <div v-if="resultIsFile" role="note" :class="noticeClass">
                     <TriangleAlert

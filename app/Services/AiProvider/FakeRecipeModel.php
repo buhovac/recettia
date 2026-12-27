@@ -3,10 +3,7 @@
 namespace App\Services\AiProvider;
 
 use App\Enums\FakeAiScenario;
-use Illuminate\Http\Client\ConnectionException;
-use Laravel\Ai\Exceptions\InsufficientCreditsException;
-use Laravel\Ai\Exceptions\ProviderConnectionException;
-use Laravel\Ai\Exceptions\RateLimitedException;
+use LogicException;
 
 /**
  * Stands in for the model call only. It returns what the model would return,
@@ -27,15 +24,7 @@ class FakeRecipeModel
             FakeAiScenario::NoIngredients => [...self::cannedAnalysis(), 'ingredients' => [], 'allergens' => []],
             // The validator rejects it, as it would a broken or truncated answer.
             FakeAiScenario::InvalidJson => ['schema_version' => 1, 'dish' => 'not an object'],
-            // Same exceptions as HandlesFailoverErrors in laravel/ai.
-            FakeAiScenario::Timeout => throw ProviderConnectionException::forProvider(
-                self::PROVIDER, 28, new ConnectionException('cURL error 28: Operation timed out (simulated)'),
-            ),
-            FakeAiScenario::ProviderDown => throw ProviderConnectionException::forProvider(
-                self::PROVIDER, 7, new ConnectionException('cURL error 7: Failed to connect (simulated)'),
-            ),
-            FakeAiScenario::CreditExhausted => throw InsufficientCreditsException::forProvider(self::PROVIDER, 402),
-            FakeAiScenario::RateLimited => throw RateLimitedException::forProvider(self::PROVIDER, 429),
+            default => throw SimulatedFailure::for($scenario, self::PROVIDER) ?? new LogicException('Scenario not simulated: '.$scenario->value),
         };
     }
 

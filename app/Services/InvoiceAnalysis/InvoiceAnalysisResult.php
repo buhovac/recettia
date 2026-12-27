@@ -11,20 +11,21 @@ final readonly class InvoiceAnalysisResult
         public AiCallOutcome $outcome,
         public ?ValidatedInvoice $invoice,
         public InvoiceSource $source,
+        public bool $simulated,
     ) {}
 
-    public static function success(ValidatedInvoice $invoice): self
+    public static function success(ValidatedInvoice $invoice, bool $simulated = false): self
     {
-        return new self(AiCallOutcome::Success, $invoice, $invoice->source);
+        return new self(AiCallOutcome::Success, $invoice, $invoice->source, $simulated);
     }
 
     /**
      * The source tells the chef what is still there to try again: the text they
      * pasted, or the file they selected.
      */
-    public static function failure(AiCallOutcome $outcome, InvoiceSource $source): self
+    public static function failure(AiCallOutcome $outcome, InvoiceSource $source, bool $simulated = false): self
     {
-        return new self($outcome, null, $source);
+        return new self($outcome, null, $source, $simulated);
     }
 
     public function succeeded(): bool
@@ -67,6 +68,8 @@ final readonly class InvoiceAnalysisResult
             'outcome' => $this->outcome->value,
             'error' => $this->userMessage(),
             'invoice' => $this->invoice?->toArray(),
+            // The page keeps its demo notice beside these lines, even once the mode is back to real.
+            'simulated' => $this->simulated,
         ];
     }
 }

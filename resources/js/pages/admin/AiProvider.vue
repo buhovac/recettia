@@ -71,7 +71,7 @@ const submit = () => {
     <div class="flex max-w-3xl min-w-0 flex-col gap-6 p-4">
         <Heading
             title="Fournisseur IA"
-            description="Choisissez si l'analyse de recette appelle le vrai modèle ou un fournisseur simulé, pour montrer chaque erreur sans dépenser de crédit."
+            description="Choisissez si l'analyse de recette et l'analyse de facture appellent le vrai modèle ou un fournisseur simulé, pour montrer chaque erreur sans dépenser de crédit."
         />
 
         <Card>

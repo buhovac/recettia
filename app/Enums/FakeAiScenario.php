@@ -55,12 +55,12 @@ enum FakeAiScenario: string
     public function description(): string
     {
         return match ($this) {
-            self::Success => 'Renvoie toujours la même analyse : risotto aux crevettes, avec ses allergènes.',
+            self::Success => 'Renvoie toujours le même résultat : un risotto aux crevettes avec ses allergènes, ou une facture de 5 lignes.',
             self::Timeout => "Échoue comme si le service n'avait pas répondu à temps, sans attendre.",
             self::ProviderDown => 'Échoue comme si le service était injoignable.',
             self::CreditExhausted => 'Échoue comme si le crédit du fournisseur était épuisé.',
             self::InvalidJson => 'Renvoie une réponse que la validation du serveur refuse.',
-            self::NoIngredients => 'Renvoie une réponse bien formée, mais sans aucun ingrédient.',
+            self::NoIngredients => "Renvoie une réponse bien formée, mais sans aucun ingrédient (recette) ni aucune ligne d'achat (facture).",
             self::RateLimited => 'Échoue comme si le fournisseur limitait le nombre de demandes.',
         };
     }

@@ -31,3 +31,11 @@ O5 demande de montrer chaque erreur de l'IA à la demande. Attendre une vraie pa
 - Il faut lancer `php artisan migrate` : deux migrations qui ajoutent seulement (table `app_settings`, colonne `ai_call_logs.is_fake` à `false` par défaut).
 - Un `.env` copié de l'ancien `.env.example` contient `AI_PROVIDER=fake` et passerait en mode simulé : à vérifier sur chaque machine et en production avant le déploiement.
 - En mode simulé, le garde-fou de budget n'est pas vérifié : un appel simulé ne coûte rien, donc un budget épuisé ne doit pas bloquer une démonstration. Le quota par utilisateur reste vérifié, comme le reste du chemin réel.
+
+## Complément du 2026-12-27 (MB-009) : les factures aussi
+
+- Le même réglage et les mêmes scénarios couvrent l'analyse de facture (texte, photo, PDF). `FakeInvoiceModel` remplace l'appel `InvoiceExtractionAgent::prompt()` dans `InvoiceAnalyzer`. Le fichier est validé comme d'habitude, puis il n'est ni lu ni envoyé.
+- `success` renvoie une facture fixe de 5 lignes, avec des noms qui finissent par « (simulé) ». `no_ingredients` veut dire ici « aucune ligne d'achat ».
+- Pour un texte collé, la validation compare les lignes fixes avec le texte de la facture simulée, pas avec celui du chef, qui ne les contient pas.
+- Journal, quota, budget et totaux : mêmes règles `is_fake` que pour les recettes.
+- La page affiche « Mode démonstration : résultat simulé, ne pas utiliser pour de vrais prix ». L'avis reste à côté des lignes simulées même si le mode redevient réel. Rien n'empêche d'enregistrer ces lignes dans la liste de prix : leur nom les signale.

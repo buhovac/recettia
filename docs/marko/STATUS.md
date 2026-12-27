@@ -2,9 +2,10 @@
 
 ## Où j'en suis
 
-MB-007 (suppression du compte sur PostgreSQL, O7) est codé et testé en local, sur SQLite et PostgreSQL 16 : transaction unique, déconnexion après la suppression, nouveau job CI « Tests on PostgreSQL 16 ».
+MB-008 (étape 6, O6) est codé et testé en local sur `feat/stage6-tiers` : offres Free et Pro, `/tarifs`, `/admin/users`, coûts par fonction et D-005.
+MB-007 (suppression du compte sur PostgreSQL) est en revue, PR #35.
 MB-005 (page légale, PR #25) et MB-006 (fournisseur d'IA simulé, PR #26) sont fusionnés.
-MB-004 est fusionné par la PR #11. Les PR #8, #9 et #10 sont fusionnées, leurs derniers critères restent à vérifier. D-003 et D-004 ont le statut « proposée ».
+MB-004 est fusionné par la PR #11. Les PR #8, #9 et #10 sont fusionnées, leurs derniers critères restent à vérifier. D-001, D-003, D-004 et D-005 ont le statut « acceptée ».
 
 ## Tickets ouverts
 
@@ -16,9 +17,11 @@ MB-004 est fusionné par la PR #11. Les PR #8, #9 et #10 sont fusionnées, leurs
 | MB-004 | Tableau de bord et menu en français           | fusionné (PR #11)           |
 | MB-005 | Page légale, transparence IA et fiche légale  | fusionné (PR #25)           |
 | MB-006 | Fournisseur d'IA simulé et scénarios d'erreur | fusionné (PR #26)           |
-| MB-007 | Suppression du compte sur PostgreSQL          | en cours                    |
+| MB-007 | Suppression du compte sur PostgreSQL          | en revue (PR #35)           |
+| MB-008 | Offres Free et Pro, page /tarifs (O6)         | en cours                    |
 
 ## Prochaine action
 
-1. Relire `git diff`, essayer la suppression avec un compte jetable, commiter et ouvrir la PR de MB-007.
-2. Vérifier `AI_PROVIDER` dans le `.env` de production (l'ancien `.env.example` disait `fake`).
+1. Relire `git diff`, essayer `/tarifs` et `/admin/users` dans un navigateur, commiter et ouvrir la PR de MB-008.
+2. PR juridique : `Legal.vue` et `docs/fiche-legale.md` (factures, offres, liste des utilisateurs pour les admins).
+3. Avant la remise, reporter les coûts moyens de production dans D-005 et vérifier `AI_PROVIDER` et `AI_QUOTA_MONTHLY` dans le `.env` de production.

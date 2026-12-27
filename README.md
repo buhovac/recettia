@@ -165,7 +165,7 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 **O4 · Cost and quotas**
 - [x] `ai_call_logs`: date, user, model, tokens in/out, cost, duration, success/failure
 - [x] Admin dashboard: totals per day, outcome and model, 5 most expensive users (`/admin/ai-usage`)
-- [x] Quota per user, checked before each call (tiers come with O6). Each user gets `AI_QUOTA_MONTHLY` analyses per calendar month (UTC), unless `php artisan user:set-quota` sets another limit; admins are exempt. A global guard also blocks every call, admins included, once the recorded spend reaches `AI_BUDGET_USD`.
+- [x] Quota per user, checked before each call (see O6). Each user gets the AI calls of their tier per calendar month (UTC), recipes and invoices together, unless `php artisan user:set-quota` sets another limit; admins are exempt. A global guard also blocks every call, admins included, once the recorded spend reaches `AI_BUDGET_USD`.
 
 **O5 · AI failure handling**
 - [x] Simulated AI provider with scenarios (success, timeout, provider down, credit exhausted, invalid JSON, no ingredients, rate limited); simulated calls are logged with `is_fake`, cost nothing and use no quota or budget ([D-004](docs/decisions/D-004-fournisseur-ia-simule.md))
@@ -174,8 +174,8 @@ The model never returns prices, costs or margins. Those fields do not exist in t
 
 **O6 · Offer**
 - [x] Public landing page
-- [ ] Two tiers (Free, Pro), quotas derived from observed costs
-- [ ] Admin switches a user's tier manually (no payment)
+- [x] Two tiers, Free (20 AI calls per month) and Pro (200), with an indicative price derived from observed costs ([D-005](docs/decisions/D-005-offres-et-prix.md)), on the public page `/tarifs`. Nothing is sold: no order, no payment.
+- [x] Admin switches a user's tier manually (`/admin/users`, or `php artisan user:set-tier <email> <free|pro>`)
 
 **O7 · Legal and transparency**
 - [x] Legal notice, privacy policy and AI transparency on one public page, `/legal` (route `legal`), linked from every page; checklist in [`docs/fiche-legale.md`](docs/fiche-legale.md)
@@ -458,10 +458,10 @@ There are two roles, and no roles table: what the app does needs no more, and it
 | Role | Who | Can open | Cannot |
 |---|---|---|---|
 | Restaurateur | Every registered user | Dashboard, recipe analysis, settings; later their own drafts, recipes and menus | The admin cost dashboard; other users' data |
-| Admin | A user with `is_admin = true` | Everything a restaurateur can, plus the AI cost dashboard (`/admin/ai-usage`) | — |
+| Admin | A user with `is_admin = true` | Everything a restaurateur can, plus the AI cost dashboard (`/admin/ai-usage`) and the users page (`/admin/users`) | — |
 
 - **How the role is checked.** The `viewAiUsage` gate (`AppServiceProvider`) lets only admins through; the admin routes use `can:viewAiUsage`. A guest is sent to the login page.
-- **Quota.** A restaurateur has a monthly quota of analyses; an admin has none. The global budget guard still applies to admins (D-003).
+- **Quota.** A restaurateur has the monthly quota of their tier, unless `user:set-quota` sets another limit; an admin has none. The global budget guard still applies to admins (D-003).
 - **Who becomes admin.** `is_admin` is not mass assignable, so no form can set it. Only someone with access to the server can change it: `php artisan user:make-admin <email>` (`--revoke` removes it). `php artisan user:set-quota` is also a server-side command.
 - **Tests.** `tests/Feature/RolesTest.php` shows what a guest, a restaurateur and an admin can open; `tests/Feature/Admin/` covers the admin pages and commands.
 
@@ -479,7 +479,7 @@ Every case is reproducible without spending credit: an admin opens `/admin/ai-pr
 | Unusable response | Scenario `invalid_json` | "The AI answer could not be used. Try again or enter the ingredients manually." | Recipe text, existing drafts, quota not consumed |
 | No ingredients | Scenario `no_ingredients` | "No ingredient found in this text. Paste the full recipe, with its ingredients and quantities." | Recipe text; the call counts as an analysis |
 | Rate limited / overloaded | Scenario `rate_limited` (real: HTTP 429, or 502/503/504 overload) | "The AI service is receiving too many requests right now. Try again in a minute." | Recipe text, quota not consumed |
-| User quota reached | Set a tier quota to 0 | "You have used all analyses for this month." with the tier info | Recipe text; no call is made |
+| User quota reached | `php artisan user:set-quota <email> 0` | "You have used all analyses for this month." with the tier info | Recipe text; no call is made |
 
 In every case: no stack trace, the price list, dishes, menus and QR menu stay reachable, and the failed call is logged with its outcome.
 
@@ -491,15 +491,17 @@ First measurements with GPT-6 Luna (billed cost reported by OpenRouter): **about
 
 | Item | Source / formula | Value |
 |---|---|---|
-| Average cost per analysis | `avg(cost)` of successful calls in `ai_call_logs` | TBD — filled from observed costs |
-| Free tier: analyses per month | chosen so the worst-case cost stays negligible | TBD — filled from observed costs |
-| Free tier: max AI cost per user per month | free quota × average cost | TBD — filled from observed costs |
-| Pro tier: analyses per month | | TBD — filled from observed costs |
-| Pro tier: monthly price | | TBD |
-| Pro tier: AI cost at full quota | Pro quota × average cost | TBD — filled from observed costs |
-| Resulting margin | (price − AI cost at full quota) / price | TBD — filled from observed costs |
+| Average observed cost per call | mean of the 4 measures of D-005 | $0.0010375 |
+| Free tier: AI calls per month | `AI_QUOTA_MONTHLY` | 20 |
+| Free tier: worst-case AI cost per user per month (absorbed) | 20 × $0.002 | $0.04 |
+| Pro tier: AI calls per month | `AI_QUOTA_MONTHLY_PRO` | 200 |
+| Pro tier: worst-case AI cost per user per month | 200 × $0.002 | $0.40 |
+| Pro tier: indicative monthly price | (AI cost in € + share of fixed costs) / (1 − 70 % margin), rounded up to the next 0.50 € | 3.50 € |
+| Resulting margin | (price − cost per user) / price | 72.6 % |
 
-The development and test budget is the course's OpenRouter key, capped at **$0.50** with no refill and shared by every developer machine and production. When it is used up, OpenRouter refuses calls and the app shows "AI service unavailable"; it cannot overspend. Monthly quotas limit each account, and the budget guard blocks calls at the configured cap; their limits are listed in [D-003](docs/decisions/D-003-quotas-et-budget-ia.md). The quota values will feed the Free and Pro tiers (O6), which are not built yet. Automated tests use the fake provider only. There is no payment integration; an admin changes a tier manually.
+The formula, its assumptions and each step are in [D-005](docs/decisions/D-005-offres-et-prix.md). `App\Services\Pricing\TierPricing` computes them for `/tarifs`, and `PricingConsistencyTest` fails if the page, D-005 and this table disagree. The measures are to be refreshed from the production cost dashboard ("Par fonction").
+
+The development and test budget is the course's OpenRouter key, capped at **$0.50** with no refill and shared by every developer machine and production. When it is used up, OpenRouter refuses calls and the app shows "AI service unavailable"; it cannot overspend. Monthly quotas limit each account, and the budget guard blocks calls at the configured cap; their limits are listed in [D-003](docs/decisions/D-003-quotas-et-budget-ia.md). Automated tests use the fake provider only. There is no payment integration; an admin changes a tier manually.
 
 ---
 
@@ -523,7 +525,10 @@ Decisions are recorded in [`docs/decisions/`](docs/decisions/), one file per dec
 
 | Decision | Status |
 |---|---|
-| [D-001](docs/decisions/D-001-laravel-ai-openrouter.md): model calls through `laravel/ai`, OpenRouter, `openai/gpt-6-luna` by default | proposed |
+| [D-001](docs/decisions/D-001-laravel-ai-openrouter.md): model calls through `laravel/ai`, OpenRouter, `openai/gpt-6-luna` by default | accepted |
+| [D-003](docs/decisions/D-003-quotas-et-budget-ia.md): monthly quota per user and global budget guard, checked before each call | accepted |
+| [D-004](docs/decisions/D-004-fournisseur-ia-simule.md): simulated AI provider, chosen at runtime by an admin | accepted |
+| [D-005](docs/decisions/D-005-offres-et-prix.md): Free and Pro tiers, indicative price derived from observed costs | accepted |
 
 Still to write (the former ADR list):
 
@@ -575,7 +580,8 @@ OPENROUTER_API_KEY=
 OPENROUTER_MODEL=           # empty means openai/gpt-6-luna
 AI_TIMEOUT_SECONDS=         # empty means 60
 AI_BUDGET_USD=              # at this recorded spend, every AI call is blocked; empty means 0.50, 0 disables the guard
-AI_QUOTA_MONTHLY=           # analyses per user per month (UTC); empty means 10, 0 means none
+AI_QUOTA_MONTHLY=           # AI calls per Free user per month (UTC); empty means 20, 0 means none
+AI_QUOTA_MONTHLY_PRO=       # same for a Pro user; empty means 200
 AI_PROVIDER=real            # fallback for /admin/ai-provider: real | fake; empty or unknown means real
 AI_FAKE_SCENARIO=           # used when fake: success | timeout | provider_down | credit_exhausted | invalid_json | no_ingredients | rate_limited
 ```

@@ -221,3 +221,27 @@ test('an empty table gives zeros', function (AiUsagePeriod $period, int $days) {
     '30d' => [AiUsagePeriod::Month, 30],
     'all' => [AiUsagePeriod::All, 0],
 ]);
+
+test('the breakdown by function counts real calls and averages the reported costs', function () {
+    aiLog(['feature' => 'recipe_analysis', 'cost_usd' => '0.00010000']);
+    aiLog(['feature' => 'recipe_analysis', 'cost_usd' => '0.00020000', 'outcome' => AiCallOutcome::InvalidResponse]);
+    aiLog(['feature' => 'recipe_analysis', 'cost_usd' => null, 'outcome' => AiCallOutcome::Timeout]);
+    aiLog(['feature' => 'invoice_extraction', 'cost_usd' => '0.00200000']);
+    // Neither simulated calls nor blocked attempts are calls to the model.
+    aiLog(['feature' => 'recipe_analysis', 'cost_usd' => '0.90000000', 'is_fake' => true]);
+    aiLog(['feature' => 'invoice_extraction', 'cost_usd' => '0', 'outcome' => AiCallOutcome::QuotaExceeded]);
+
+    $report = aiReport();
+
+    expect($report['by_feature'])->toBe([
+        ['feature' => 'invoice_extraction', 'label' => 'Lecture de facture', 'calls' => 1, 'cost_usd' => '0.00200000', 'avg_cost_usd' => '0.00200000'],
+        ['feature' => 'recipe_analysis', 'label' => 'Analyse de recette', 'calls' => 3, 'cost_usd' => '0.00030000', 'avg_cost_usd' => '0.00015000'],
+    ])->and($report['totals']['cost_usd'])->toBe('0.00230000')
+        ->and($report['totals']['calls'])->toBe(4);
+});
+
+test('a function without any reported cost has no average', function () {
+    aiLog(['cost_usd' => null, 'outcome' => AiCallOutcome::Timeout]);
+
+    expect(aiReport()['by_feature'][0]['avg_cost_usd'])->toBeNull();
+});

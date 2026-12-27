@@ -41,8 +41,9 @@ return [
         // Every model call is blocked once the recorded spend reaches this cap.
         // An empty line means 0.50, only an explicit 0 disables the guard.
         'budget_usd' => is_numeric(env('AI_BUDGET_USD')) ? (float) env('AI_BUDGET_USD') : 0.50,
-        // Analyses per user per month. An empty line means 10, 0 means none.
-        'quota_monthly' => is_numeric(env('AI_QUOTA_MONTHLY')) ? (int) env('AI_QUOTA_MONTHLY') : 10,
+        // AI calls per user per month, by tier (D-005). An empty line means 20 (Free) or 200 (Pro), 0 means none.
+        'quota_monthly' => is_numeric(env('AI_QUOTA_MONTHLY')) ? (int) env('AI_QUOTA_MONTHLY') : 20,
+        'quota_monthly_pro' => is_numeric(env('AI_QUOTA_MONTHLY_PRO')) ? (int) env('AI_QUOTA_MONTHLY_PRO') : 200,
     ],
 
     // Fallback only: the setting saved on /admin/ai-provider wins. Anything but `fake` means real.

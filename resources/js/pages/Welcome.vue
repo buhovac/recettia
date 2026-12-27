@@ -6,7 +6,7 @@ import LandingActions from '@/components/landing/LandingActions.vue';
 import RecipeDemo from '@/components/landing/RecipeDemo.vue';
 import LegalFooter from '@/components/LegalFooter.vue';
 import { Button } from '@/components/ui/button';
-import { dashboard, home, login } from '@/routes';
+import { dashboard, home, login, pricing } from '@/routes';
 
 defineProps<{
     canRegister: boolean;
@@ -52,6 +52,7 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
             <nav class="links" aria-label="Navigation principale">
                 <a class="anchor" href="#how">Comment ça marche</a>
                 <a class="anchor" href="#demo">Démo</a>
+                <Link class="anchor" :href="pricing()">Offres</Link>
                 <Button
                     as-child
                     class="h-auto bg-(--green) px-3 py-2.5 font-bold text-white hover:bg-[#28654d] sm:px-5 sm:py-3.5"

@@ -59,6 +59,7 @@ class DashboardTest extends TestCase
                     'remaining' => 2,
                     'resets_at' => '2026-12-01T00:00:00+00:00',
                     'resets_on' => '1er décembre 2026',
+                    'tier' => ['value' => 'free', 'label' => 'Free'],
                 ]));
     }
 
@@ -136,7 +137,7 @@ class DashboardTest extends TestCase
                     )),
                 );
                 $this->assertEqualsCanonicalizing(
-                    ['unlimited', 'limit', 'used', 'remaining', 'resets_at', 'resets_on'],
+                    ['unlimited', 'limit', 'used', 'remaining', 'resets_at', 'resets_on', 'tier'],
                     array_keys($page->toArray()['props']['quota']),
                 );
             });

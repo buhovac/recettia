@@ -19,6 +19,7 @@ import {
     formatInteger,
     formatPercent,
     formatSeconds,
+    formatUnitUsd,
     formatUsd,
 } from '@/lib/format';
 import { aiUsage } from '@/routes/admin';
@@ -26,6 +27,7 @@ import type {
     AiUsageBudget,
     AiUsageCall,
     AiUsageDay,
+    AiUsageFeature,
     AiUsageModel,
     AiUsageOutcome,
     AiUsagePeriod,
@@ -41,6 +43,7 @@ const props = defineProps<{
     daily: AiUsageDay[];
     by_outcome: AiUsageOutcome[];
     by_model: AiUsageModel[];
+    by_feature: AiUsageFeature[];
     top_users: AiUsageUser[];
     recent: AiUsageCall[];
     simulated: AiUsageSimulated;
@@ -325,6 +328,73 @@ const kpis = computed(() => [
                                     </td>
                                     <td class="py-2 text-right">
                                         {{ formatUsd(row.cost_usd) }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </CardContent>
+            </Card>
+
+            <Card v-if="totals.calls > 0" class="min-w-0">
+                <CardHeader>
+                    <CardTitle>Par fonction</CardTitle>
+                    <CardDescription>
+                        Appels réels seulement, sans les appels simulés. Le coût
+                        moyen, qui sert au calcul des offres, ignore les appels
+                        dont le coût n'est pas communiqué.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div
+                        class="overflow-x-auto"
+                        role="region"
+                        aria-label="Coût par fonction"
+                        tabindex="0"
+                    >
+                        <table class="w-full text-sm whitespace-nowrap">
+                            <thead class="text-left text-muted-foreground">
+                                <tr>
+                                    <th scope="col" class="py-2 pr-4">
+                                        Fonction
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        class="py-2 pr-4 text-right"
+                                    >
+                                        Appels
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        class="py-2 pr-4 text-right"
+                                    >
+                                        Coût total
+                                    </th>
+                                    <th scope="col" class="py-2 text-right">
+                                        Coût moyen par appel
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y border-t tabular-nums">
+                                <tr
+                                    v-for="row in by_feature"
+                                    :key="row.feature"
+                                >
+                                    <td class="py-2 pr-4">{{ row.label }}</td>
+                                    <td class="py-2 pr-4 text-right">
+                                        {{ formatInteger(row.calls) }}
+                                    </td>
+                                    <td class="py-2 pr-4 text-right">
+                                        {{ formatUsd(row.cost_usd) }}
+                                    </td>
+                                    <td class="py-2 text-right">
+                                        {{
+                                            row.avg_cost_usd === null
+                                                ? 'Non communiqué'
+                                                : formatUnitUsd(
+                                                      row.avg_cost_usd,
+                                                  )
+                                        }}
                                     </td>
                                 </tr>
                             </tbody>

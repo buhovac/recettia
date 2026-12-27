@@ -1,7 +1,7 @@
 ---
 id: D-003
 titre: Un quota mensuel par utilisateur et un garde-fou de budget sont vérifiés avant chaque appel au modèle
-statut: proposée
+statut: acceptée
 proposée-par: marko
 date: 2026-11-30
 ---
@@ -12,7 +12,7 @@ La clé OpenRouter est partagée, plafonnée à environ 0,50 $ et sans recharge 
 ## Décision
 
 - **Unité** : le nombre d'analyses par utilisateur et par mois civil (UTC). Le compteur repart à zéro le 1er du mois à 00:00 UTC.
-- **Limite** : `AI_QUOTA_MONTHLY` (10 si la ligne est vide, aucune analyse si elle vaut `0`). `users.ai_quota_monthly` la remplace pour un utilisateur ; `null` veut dire valeur par défaut. Cette colonne se change avec `php artisan user:set-quota <email> <limite|default>`. Les admins n'ont pas de quota.
+- **Limite** : `AI_QUOTA_MONTHLY` (20 si la ligne est vide, 10 avant D-005, aucune analyse si elle vaut `0`). `users.ai_quota_monthly` la remplace pour un utilisateur ; `null` veut dire valeur par défaut. Cette colonne se change avec `php artisan user:set-quota <email> <limite|default>`. Les admins n'ont pas de quota.
 - **Ce qui consomme le quota** : `success` et `no_ingredients`, car le modèle a donné une réponse exploitable et facturée. Les échecs d'O5 (`timeout`, `provider_down`, `credit_exhausted`, `invalid_response`) et les tentatives bloquées ne consomment rien. La règle est à un seul endroit : `AiCallOutcome::consumesQuota()`. Elle compte toutes les fonctions d'IA.
 - **Garde-fou de budget** : quand la dépense enregistrée depuis le premier appel atteint `AI_BUDGET_USD`, tout appel est bloqué, même pour un admin ou `recipe:try`. Une ligne vide ou absente veut dire 0,50 $. Seul un `0` explicite désactive le garde-fou, pour qu'un oubli ne laisse pas la clé sans protection.
 - **Ordre** : le budget d'abord, puis le quota. Ainsi, personne n'attend un renouvellement de quota qui ne débloquerait rien.
@@ -28,7 +28,7 @@ La clé OpenRouter est partagée, plafonnée à environ 0,50 $ et sans recharge 
 ## Conséquences
 
 - Il faut lancer `php artisan migrate` (le déploiement le fait). La colonne ajoutée accepte `null`, donc les comptes existants prennent la valeur par défaut.
-- Les valeurs de quota serviront aux offres Free et Pro (O6), qui restent à faire.
+- Les valeurs de quota servent aux offres Free et Pro (O6) : voir D-005.
 
 Limites connues et acceptées :
 

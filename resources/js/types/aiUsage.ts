@@ -40,6 +40,15 @@ export type AiUsageModel = {
     tokens_out: number;
 };
 
+export type AiUsageFeature = {
+    feature: string;
+    label: string;
+    calls: number;
+    cost_usd: string;
+    /** Null when no call has a reported cost. */
+    avg_cost_usd: string | null;
+};
+
 export type AiUsageUser = {
     name: string;
     email: string | null;

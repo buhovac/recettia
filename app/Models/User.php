@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Tier;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -26,6 +27,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $remember_token
  * @property bool $is_admin
  * @property int|null $ai_quota_monthly
+ * @property Tier $tier
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -48,6 +50,7 @@ class User extends Authenticatable implements PasskeyUser
      */
     protected $attributes = [
         'is_admin' => false,
+        'tier' => 'free',
     ];
 
     /**
@@ -71,6 +74,7 @@ class User extends Authenticatable implements PasskeyUser
             'two_factor_confirmed_at' => 'datetime',
             'is_admin' => 'boolean',
             'ai_quota_monthly' => 'integer',
+            'tier' => Tier::class,
         ];
     }
 

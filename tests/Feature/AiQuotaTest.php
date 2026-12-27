@@ -214,8 +214,8 @@ test('calls without a reported cost count as zero in the spend', function () {
     expect(app(AiSpend::class)->spent())->toBe(1);
 });
 
-test('env values: empty means the default and an explicit zero is kept', function (string $value, float $budget, int $quota) {
-    $names = ['AI_BUDGET_USD', 'AI_QUOTA_MONTHLY'];
+test('env values: empty means the default and an explicit zero is kept', function (string $value, float $budget, int $quota, int $proQuota) {
+    $names = ['AI_BUDGET_USD', 'AI_QUOTA_MONTHLY', 'AI_QUOTA_MONTHLY_PRO'];
     $saved = [];
 
     foreach ($names as $name) {
@@ -240,11 +240,12 @@ test('env values: empty means the default and an explicit zero is kept', functio
     }
 
     expect($services['openrouter']['budget_usd'])->toBe($budget)
-        ->and($services['openrouter']['quota_monthly'])->toBe($quota);
+        ->and($services['openrouter']['quota_monthly'])->toBe($quota)
+        ->and($services['openrouter']['quota_monthly_pro'])->toBe($proQuota);
 })->with([
-    'empty' => ['', 0.5, 10],
-    'zero' => ['0', 0.0, 0],
-    'value' => ['2', 2.0, 2],
+    'empty' => ['', 0.5, 20, 200],
+    'zero' => ['0', 0.0, 0, 0],
+    'value' => ['2', 2.0, 2, 2],
 ]);
 
 test('recipe:try has no user quota but respects the budget guard', function () {
@@ -272,6 +273,7 @@ test('the analysis page shows the remaining analyses and the reset date', functi
             'remaining' => 2,
             'resets_at' => '2026-12-01T00:00:00+00:00',
             'resets_on' => '1er décembre 2026',
+            'tier' => ['value' => 'free', 'label' => 'Free'],
         ]));
 });
 

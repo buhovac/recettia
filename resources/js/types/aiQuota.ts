@@ -8,4 +8,5 @@ export type AiQuotaSummary = {
     resets_at: string;
     /** Same date in French, formatted in UTC by the server. */
     resets_on: string;
+    tier: { value: string; label: string };
 };

@@ -10,6 +10,7 @@ use App\Http\Controllers\IngredientPriceController;
 use App\Http\Controllers\InvoiceAnalysisController;
 use App\Http\Controllers\MenuSectionController;
 use App\Http\Controllers\MenuSectionDishController;
+use App\Http\Controllers\PricingController;
 use App\Http\Controllers\PublicMenuController;
 use App\Http\Controllers\RecipeAnalysisController;
 use App\Http\Controllers\RecipeItemPriceController;
@@ -18,6 +19,8 @@ use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', WelcomeController::class)->name('home');
+// The tiers, with an indicative price: nothing is sold (issue #21).
+Route::get('tarifs', PricingController::class)->name('pricing');
 
 // The public menu behind the QR code. Without the web middleware group there is
 // no session, so no cookie, and no CSRF token: the page only reads (issue #17).

@@ -77,8 +77,9 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
                     <p class="lead">
                         Collez une recette en texte libre&nbsp;: recettIA en
                         extrait les ingrédients et recherche les 14 allergènes
-                        réglementaires. Vous vérifiez chaque résultat. Le calcul
-                        du coût matière est <strong>à venir</strong>.
+                        réglementaires. Vous vérifiez chaque résultat. Le coût
+                        matière est ensuite calculé à partir de vos prix
+                        fournisseurs.
                     </p>
                     <LandingActions
                         :is-authenticated="isAuthenticated"
@@ -104,7 +105,6 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
                             <div>
                                 <p class="text-sm">Estimation illustrative</p>
                                 <b class="block">Coût matière par portion</b>
-                                <ComingSoon />
                             </div>
                             <strong>3,20&nbsp;€</strong>
                         </div>
@@ -118,7 +118,7 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
                     <li>Recette en texte libre</li>
                     <li>Extraction IA des ingrédients</li>
                     <li>14 allergènes de l’UE</li>
-                    <li class="planned">Coût par portion (à venir)</li>
+                    <li>Coût par portion</li>
                 </ul>
             </div>
 
@@ -129,8 +129,8 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
                         <h2>Trois étapes. Moins d’approximations.</h2>
                     </div>
                     <p>
-                        Les deux premières étapes sont disponibles. Ce qui reste
-                        à construire porte la mention «&nbsp;À venir&nbsp;».
+                        Les trois étapes sont disponibles. Ce qui reste à
+                        construire porte la mention «&nbsp;À venir&nbsp;».
                     </p>
                 </div>
                 <div class="steps">
@@ -164,21 +164,24 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
                         <span class="num" aria-hidden="true">03</span>
                         <h3>Allergènes, coûts et carte QR</h3>
                         <p>
-                            Les allergènes sont déjà repérés à l’étape 02. La
-                            suite est en préparation.
+                            Les allergènes sont repérés à l’étape 02. À partir
+                            de votre recette, vous avez aussi&nbsp;:
                         </p>
-                        <div class="planned-block">
-                            <ComingSoon />
-                            <ul>
-                                <li>Import de vos tarifs fournisseurs</li>
-                                <li>Coût et marge par portion</li>
-                                <li>Fiche technique</li>
-                                <li>
-                                    Menu QR filtrable par allergène, sans nouvel
-                                    appel à l’IA
-                                </li>
-                            </ul>
-                        </div>
+                        <ul>
+                            <li>
+                                Vos prix fournisseurs, lus sur vos factures
+                                (texte, PDF ou photo) et confirmés par vous
+                            </li>
+                            <li>
+                                Le coût par portion et un prix de vente
+                                conseillé selon votre marge cible
+                            </li>
+                            <li>Une fiche technique imprimable</li>
+                            <li>
+                                Un menu QR de vos recettes validées, filtrable
+                                par allergène, sans nouvel appel à l’IA
+                            </li>
+                        </ul>
                     </article>
                 </div>
             </section>
@@ -192,10 +195,10 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
                         </h2>
                         <p class="mb-6">
                             Changez le nombre de portions pour voir évoluer les
-                            quantités et le coût. C’est un aperçu avec des
-                            données fictives&nbsp;: l’adaptation des portions et
-                            le calcul des coûts sont
-                            <strong>à venir</strong> dans l’application.
+                            quantités et le coût. Aperçu avec des données
+                            fictives&nbsp;: l’application calcule les coûts,
+                            mais n’adapte pas les quantités au nombre de
+                            portions.
                         </p>
                         <Button
                             as-child
@@ -216,19 +219,14 @@ const isAuthenticated = computed(() => Boolean(page.props.auth.user));
                 <div class="benefits">
                     <article>
                         <h3>Protégez vos marges</h3>
-                        <ComingSoon />
                         <p>
-                            Vous verrez le coût matière et la marge par portion
-                            avant de fixer vos prix.
+                            Choisissez votre marge cible et voyez le coût
+                            matière par portion avant de fixer vos prix.
                         </p>
                     </article>
                     <article>
                         <h3>Informez vos clients</h3>
-                        <ComingSoon />
-                        <p>
-                            Vos clients pourront filtrer votre menu QR par
-                            allergène.
-                        </p>
+                        <p>Vos clients filtrent votre menu QR par allergène.</p>
                     </article>
                     <article>
                         <h3>Moins de saisie</h3>
@@ -514,11 +512,6 @@ p {
     color: var(--green);
 }
 
-/* No check mark on what does not exist yet. */
-.strip .planned::before {
-    content: '○' / '';
-}
-
 .section {
     padding-block: 90px;
 }
@@ -571,12 +564,13 @@ p {
 }
 
 .planned-block > p,
-.planned-block > ul {
+.step > ul {
     margin-top: 8px;
 }
 
-.planned-block ul {
+.step > ul {
     padding-left: 20px;
+    color: var(--muted);
     list-style: disc;
 }
 

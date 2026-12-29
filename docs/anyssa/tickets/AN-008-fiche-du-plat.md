@@ -4,7 +4,7 @@ titre: Fiche du plat : coût par portion, marge et prix manquants (O1)
 statut: en cours
 branche: feature/dish-cost-sheet
 créé: 2026-12-24
-mis-à-jour: 2026-12-24
+mis-à-jour: 2026-12-29
 ---
 
 ## Contexte
@@ -49,3 +49,4 @@ La page de modification d'un plat (`recipes.edit`) est celle de Jean-Marie (PR #
 - 2026-12-24 : lot 4, `DemoKitchenSeeder`. La marge du « Riz au lait » est passée de 75 à 65 % : avec 75 % et 4 portions, le prix conseillé par portion (1,99 €) était égal au coût total du plat, ce qui prêtait à confusion.
 - 2026-12-24 : lot 5, README et documents. Le sous-agent du lot 3 a utilisé `git stash` puis `git stash pop` pour un contrôle, sans que ce soit demandé : rien n'a été perdu (liste des stash vide, fichiers intacts) ; l'interdiction est écrite dans les consignes suivantes.
 - 2026-12-24 : PR #34 ouverte vers `main` ; ses vérifications GitHub passent (Frontend, Pint et Larastan, Pest). Le ticket reste « en cours » : deux critères ne sont pas regardés (aperçu avant impression réel, 375 px en mode clair).
+- 2026-12-29 : PR #34 fusionnée dans `main` le 2026-12-24. Les deux mêmes critères restent à regarder.

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import ComingSoon from '@/components/landing/ComingSoon.vue';
 
 defineProps<{
     allergens: string[];
@@ -82,7 +81,7 @@ const formatCents = (cents: number): string => euros.format(cents / 100);
                 <tr>
                     <th scope="col">Ingrédient</th>
                     <th scope="col">Quantité</th>
-                    <th scope="col">Coût <ComingSoon /></th>
+                    <th scope="col">Coût</th>
                 </tr>
             </thead>
             <tbody>
@@ -99,13 +98,11 @@ const formatCents = (cents: number): string => euros.format(cents / 100);
 
         <div class="totals" aria-live="polite" aria-atomic="true">
             <div class="total">
-                <span class="total-label">
-                    Coût total de la recette <ComingSoon />
-                </span>
+                <span class="total-label">Coût total de la recette</span>
                 <strong>{{ formatCents(baseCost * factor) }}</strong>
             </div>
             <div class="total">
-                <span class="total-label">Par portion <ComingSoon /></span>
+                <span class="total-label">Par portion</span>
                 <strong>{{ formatCents(baseCost / BASE_SERVINGS) }}</strong>
             </div>
         </div>

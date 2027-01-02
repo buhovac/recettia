@@ -10,7 +10,7 @@ It is **not** a chat wrapper. There is no conversation and no free-form answer s
 
 ## Status
 
-🚧 **Skeleton in place.** Course week S2 (10 Nov 2026), heading towards review 1 on 24 Nov 2026. The repository contains the official Laravel Vue starter kit (Laravel, Inertia, Vue 3, Fortify authentication, Pest) and a CI workflow ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)). The first AI feature is wired: a logged-in user can paste a recipe on `/recipes/analyze` and get its ingredients, quantities and allergens from OpenRouter (through `laravel/ai`), validated server-side, with every call logged in `ai_call_logs` with its billed cost. Admins see these costs on `/admin/ai-usage`; per-user monthly quotas and a global budget guard are checked before each call (O4). After login, `/dashboard` shows each user their remaining analyses. There is no business entity yet (`Dish`, `Ingredient`…), so nothing is priced or saved. Every feature below is **Planned** unless stated otherwise.
+**The MVP is built and online at <https://recettia.online/>.** A chef pastes a recipe and gets its ingredients, quantities and allergens (validated server-side), saves it as a draft and confirms the allergens, fills the price list from a supplier invoice, reads the food cost and the advised selling price on the dish sheet, and publishes a weekly menu behind a QR code that diners filter by allergen. Admins follow the AI costs, switch a user's tier and can simulate each AI failure. Not done: CSV import, adding a price other than through an invoice, rescaling quantities to another number of portions, online payment.
 
 School project 2 of the *Projet d'intégration de développement* course (5IDEV, Ifosup Wavre, 2026-2027): [course page](https://cours.tsix.be/cours/projet-dintegration-de-developpement/projet-2).
 
@@ -136,7 +136,7 @@ For a recipe, the model never returns prices, costs or margins: those fields do 
 
 ## Features
 
-### MVP Core — planned
+### MVP Core
 
 **O1 · AI feature**
 - [x] Free-text recipe input with a length limit (5,000 characters)
@@ -152,16 +152,16 @@ For a recipe, the model never returns prices, costs or margins: those fields do 
 - [x] Public QR menu filterable by allergen, with no AI call
 
 **O2 · Business data**
-- [ ] `Dish`, `DishAllergen`, `Ingredient`, `RecipeItem`, `MenuSection`, `WeeklyMenu` with foreign keys
-- [ ] Form Request validation on every write
-- [ ] Demo seeders (restaurant, price list, dishes, weekly menu): price list and dishes are done by `DemoKitchenSeeder`, the weekly menu is still to do
+- [x] `Dish`, `DishAllergen`, `Ingredient`, `RecipeItem`, `MenuSection`, `WeeklyMenu` with foreign keys
+- [x] Form Request validation on every write
+- [ ] Demo seeders: the price list and dishes are seeded by `DemoKitchenSeeder`; no weekly menu is seeded yet
 
 **O3 · Accounts and access**
 - [x] Registration, login, logout, password change in the settings (provided by the Laravel Vue starter kit, Fortify). Password reset by email is **switched off**: the app sends no email, a lost password is reset by hand on request (see `/legal`)
 - [ ] Email verification: **intentionally disabled** because the app sends no email (`MAIL_MAILER=log`, on purpose). New accounts can use the app right away. Re-enabling takes two switches: `MustVerifyEmail` on `App\Models\User` and `Features::emailVerification()` in `config/fortify.php`.
 - [x] Two roles, restaurateur and admin (see [Accounts and roles](#accounts-and-roles-o3))
-- [ ] Policies: a user only sees their own (or their restaurant's) data
-- [ ] Responsive layout usable on a phone
+- [x] Policies: a user only sees their own data
+- [x] Responsive layout usable on a phone
 
 **O4 · Cost and quotas**
 - [x] `ai_call_logs`: date, user, model, tokens in/out, cost, duration, success/failure
@@ -317,64 +317,52 @@ Model choice: the two models recommended by the course, GPT-6 Luna and DeepSeek 
 
 ---
 
-## Planned relational schema (planned, not yet implemented)
+## Relational schema
 
-The six business entities are `Dish`, `DishAllergen`, `Ingredient`, `RecipeItem`, `MenuSection` and `WeeklyMenu`. `DishAllergen` stores each allergen of a dish with the ingredients it comes from, in the same shape the analysis already returns (`code`, `source_ingredients`), so the chef sees why an allergen is there before confirming it. Users, tiers, AI call logs and the `restaurants` tenant are supporting tables, not counted as business entities. `restaurants` is **proposed** as the group that scopes access (O3); without it, rows are scoped to `user_id`.
+The six business entities are `Dish`, `DishAllergen`, `Ingredient`, `RecipeItem`, `MenuSection` and `WeeklyMenu`. `DishAllergen` stores each allergen of a dish with the ingredients it comes from, in the same shape the analysis returns (`code`, `source_ingredients`), so the chef sees why an allergen is there before confirming it. Users, AI call logs and app settings are supporting tables, not counted as business entities. Every business row belongs to one user (`user_id`, directly or through its parent): there is no restaurant tenant. The two tiers are an enum stored in `users.tier`, not a table ([D-005](docs/decisions/D-005-offres-et-prix.md)).
 
 ```mermaid
 erDiagram
-    RESTAURANTS ||--o{ USERS : employs
-    TIERS ||--o{ RESTAURANTS : grants
-    RESTAURANTS ||--o{ INGREDIENTS : owns
-    RESTAURANTS ||--o{ DISHES : owns
-    RESTAURANTS ||--o{ WEEKLY_MENUS : owns
-    DISHES ||--|{ RECIPE_ITEMS : contains
+    USERS ||--o{ INGREDIENTS : owns
+    USERS ||--o{ DISHES : owns
+    USERS ||--o{ WEEKLY_MENUS : owns
+    USERS |o--o{ AI_CALL_LOGS : triggers
+    DISHES ||--o{ RECIPE_ITEMS : contains
     DISHES ||--o{ DISH_ALLERGENS : declares
-    INGREDIENTS ||--o{ RECIPE_ITEMS : "used in"
-    WEEKLY_MENUS ||--|{ MENU_SECTIONS : has
-    MENU_SECTIONS ||--o{ MENU_SECTION_DISH : lists
-    DISHES ||--o{ MENU_SECTION_DISH : "appears in"
-    USERS ||--o{ AI_CALL_LOGS : triggers
-    DISHES ||--o{ AI_CALL_LOGS : "analysed by"
+    INGREDIENTS |o--o{ RECIPE_ITEMS : prices
+    WEEKLY_MENUS ||--o{ MENU_SECTIONS : has
+    MENU_SECTIONS ||--o{ DISH_MENU_SECTION : lists
+    DISHES ||--o{ DISH_MENU_SECTION : "appears in"
 
-    RESTAURANTS {
-        bigint id PK
-        string name
-        bigint tier_id FK
-        string qr_token UK
-    }
     USERS {
         bigint id PK
-        bigint restaurant_id FK
         string name
         string email UK
         boolean is_admin
-    }
-    TIERS {
-        bigint id PK
-        string name "free or pro"
-        int monthly_ai_quota
-        decimal price_eur
+        string tier "free or pro"
+        int ai_quota_monthly "nullable, overrides the tier"
     }
     INGREDIENTS {
         bigint id PK
-        bigint restaurant_id FK
+        bigint user_id FK
         string name
-        string aliases
-        string purchase_unit "g ml piece"
-        decimal unit_price
+        string unit
+        decimal purchase_quantity "pack size, in unit"
+        decimal price "price of one pack"
         string supplier
+        string price_source
+        timestamp price_observed_at
     }
     DISHES {
         bigint id PK
-        bigint restaurant_id FK
+        bigint user_id FK
         string name
         text recipe_text
         int portions
         decimal target_margin
+        string status "draft or validated"
         timestamp allergens_confirmed_at
         boolean ai_generated
-        string status "draft or validated"
     }
     RECIPE_ITEMS {
         bigint id PK
@@ -394,9 +382,11 @@ erDiagram
     }
     WEEKLY_MENUS {
         bigint id PK
-        bigint restaurant_id FK
+        bigint user_id FK
+        string name
         date week_start
         boolean is_public
+        string qr_token UK
     }
     MENU_SECTIONS {
         bigint id PK
@@ -404,26 +394,34 @@ erDiagram
         string name
         int position
     }
-    MENU_SECTION_DISH {
-        bigint menu_section_id FK
+    DISH_MENU_SECTION {
+        bigint id PK
         bigint dish_id FK
+        bigint menu_section_id FK
         int position
     }
     AI_CALL_LOGS {
         bigint id PK
         bigint user_id FK "nullable after account deletion"
-        bigint dish_id FK
+        string feature
+        string provider
         string model
         int tokens_in
         int tokens_out
         decimal cost_usd
         int duration_ms
         string outcome
+        string error
+        boolean is_fake
         timestamp created_at
+    }
+    APP_SETTINGS {
+        string key PK
+        string value
     }
 ```
 
-Foreign keys use `restrict` where deleting a parent would silently change a cost (an ingredient used in a recipe) and `cascade` where the child has no meaning alone (recipe items of a deleted dish).
+Foreign keys use `restrict` where deleting a parent would silently change a cost (an ingredient used in a recipe), `cascade` where the child has no meaning alone (recipe items of a deleted dish), and `set null` for AI call logs, which are kept for cost totals.
 
 ---
 
@@ -431,7 +429,7 @@ Foreign keys use `restrict` where deleting a parent would silently change a cost
 
 | ID | Rule |
 |---|---|
-| BR01 | Every business row belongs to one owner (restaurant, or user if no tenant); policies enforce it server-side on every read and write |
+| BR01 | Every business row belongs to one user; policies and owner-scoped queries enforce it server-side on every read and write |
 | BR02 | Allergens come only from the closed list of the 14 EU allergens: cereals with gluten, crustaceans, eggs, fish, peanuts, soybeans, milk, nuts, celery, mustard, sesame, sulphites, lupin, molluscs |
 | BR03 | The chef must confirm AI-detected allergens before a dish can be validated; only validated dishes can be added to a menu |
 | BR04 | Changing a validated dish's ingredients resets allergen confirmation, sends it back to drafts and hides it from public menus until it is validated again |
@@ -469,7 +467,7 @@ There are two roles, and no roles table: what the app does needs no more, and it
 
 | Role | Who | Can open | Cannot |
 |---|---|---|---|
-| Restaurateur | Every registered user | Dashboard, recipe analysis, settings; later their own drafts, recipes and menus | The admin cost dashboard; other users' data |
+| Restaurateur | Every registered user | Dashboard, recipe analysis, price list and invoices, their own drafts, recipes and menus, settings | The admin cost dashboard; other users' data |
 | Admin | A user with `is_admin = true` | Everything a restaurateur can, plus the AI cost dashboard (`/admin/ai-usage`) and the users page (`/admin/users`) | — |
 
 - **How the role is checked.** The `viewAiUsage` gate (`AppServiceProvider`) lets only admins through; the admin routes use `can:viewAiUsage`. A guest is sent to the login page.
@@ -520,13 +518,13 @@ The development and test budget is the course's OpenRouter key, capped at **$0.5
 ## Security, privacy & legal (O7)
 
 - **Prompt injection.** Recipe text is passed as data inside a fixed prompt. The model has no tools, no database access and no ability to trigger actions. Its output is constrained to a JSON schema and validated server-side. The worst outcome of a malicious recipe is a rejected or wrong extraction, which the chef reviews before validating the dish.
-- **Data sent to OpenRouter.** Only the recipe text and the fixed prompt. No name, email, user ID or restaurant data. Purpose: ingredient and allergen extraction. Recipients: OpenRouter and the model provider it routes to. Retention: according to OpenRouter's and the provider's policies.
+- **Data sent to OpenRouter.** The fixed prompt, with either the recipe text or the supplier invoice the chef pastes or uploads (the whole PDF or image). The app adds no name, email or user ID and does not send the file name; an invoice can itself contain names, addresses or bank details. Purpose: ingredient and allergen extraction, and reading purchase prices. Recipients: OpenRouter and the model provider it routes to. Retention: according to OpenRouter's and the provider's policies.
 - **Stored recipe text.** After a successful analysis, the pasted text and the validated result stay in the session (`pending_draft`) until the chef clicks "Save as draft" or the session expires (2 hours idle). The draft stores the text with the dish (`dishes.recipe_text`); it is deleted with the account (foreign-key cascade). The AI call log never holds it. The privacy page says so (issue #16).
 - **Provider routing (planned).** Request option `provider: { zdr: true, data_collection: "deny" }` to restrict routing to zero-data-retention endpoints that do not train on prompts. An EU-hosted provider option will be evaluated.
-- **Transfers outside the EU.** OpenRouter, Inc. is a US company, so the recipe text leaves the EU. The privacy page refers to OpenRouter's own privacy policy, which cites standard contractual clauses, and its data processing agreement; the group has signed and negotiated nothing separately (open question in `docs/fiche-legale.md`, issue #19).
+- **Transfers outside the EU.** OpenRouter, Inc. is a US company, so the recipe text and the invoices leave the EU. The privacy page refers to OpenRouter's own privacy policy, which cites standard contractual clauses, and its data processing agreement; the group has signed and negotiated nothing separately (open question in `docs/fiche-legale.md`, issue #19).
 - **GDPR deletion.** A user can delete their account; dishes, recipe lines, allergens, ingredients, menus, passkeys and any pending password reset token go with it, in one transaction (`DeleteUserAccount`: the dishes first, then the user, with foreign-key cascades). If it fails, nothing is deleted and the user stays logged in. AI call logs are kept for cost totals with `user_id` set to null. There is no automatic purge of the call log.
 - **AI transparency (AI Act art. 50).** `/legal#transparence-ia` names the provider and the model (read from `config/ai.php`), says the result can be wrong and that allergens must always be checked. The analysis screen links to it, and the result carries a "Généré par IA" label and a `data-ai-generated="true"` attribute (a minimal marker). The feature is single-shot analysis, not a chat, so there is no "you are talking to an AI" notice.
-- **Sensitive data** *(planned)*. Users will be told not to enter personal or sensitive data in recipe text.
+- **Sensitive data.** Before sending, the recipe page asks the chef to paste no personal data (name, address, phone, health information), and the invoice page asks them to remove their name, address and account numbers. The app does not filter these out itself.
 - **Secrets.** The OpenRouter key exists only in the server `.env`, never in the repository or the browser bundle.
 
 ---
@@ -622,7 +620,7 @@ npm run types:check                                 # vue-tsc
 npm run build
 ```
 
-Besides the starter kit's own tests (authentication, email verification, profile and security settings), the recipe analysis is covered: the validator of the model answer (unit tests), and the analysis page with a faked model (success, rejected answer, no ingredients, timeout, provider down, credit exhausted, input validation, call logging). The dashboard tests cover the quota and budget props for users and admins. No test calls OpenRouter: the agent is faked with `preventStrayPrompts()`. The simulated provider is covered scenario by scenario through the real analysis route, with the admin page and the dashboard. Planned: tests for policies and cost formulas.
+Besides the starter kit's own tests (authentication, email verification, profile and security settings), the recipe analysis is covered: the validator of the model answer (unit tests), and the analysis page with a faked model (success, rejected answer, no ingredients, timeout, provider down, credit exhausted, input validation, call logging). The dashboard tests cover the quota and budget props for users and admins. No test calls OpenRouter: the agent is faked with `preventStrayPrompts()`. The simulated provider is covered scenario by scenario through the real analysis route, with the admin page and the dashboard. The cost formulas and unit conversions have unit tests, and feature tests check that a user cannot reach another user's data.
 
 ---
 
@@ -636,7 +634,7 @@ Besides the starter kit's own tests (authentication, email verification, profile
   - *Tests on PostgreSQL 16*: the same suite on a `postgres:16` service container, plus the `postgres` test group, which SQLite skips
 
   Dependabot checks the workflow's GitHub Actions weekly.
-- **Deploy (CD):** a fifth job, *Deploy to production (Hetzner)*, runs only on a push to `main` and only after the four CI jobs pass (GitHub Environment `production`, one deploy at a time, never cancelled midway). It builds on the runner (`composer install --no-dev`, `npm run build`), uploads an immutable release over SSH with rsync, links the shared `.env` and `storage`, runs `migrate --force` and `optimize`, switches the `current` symlink atomically, then health-checks `/up`. If the check fails, it rolls back to the previous release. The last 5 releases are kept. Server layout, one-time setup, required secrets and manual rollback: [`docs/deployment.md`](docs/deployment.md). Production URL is TBD.
+- **Deploy (CD):** a fifth job, *Deploy to production (Hetzner)*, runs only on a push to `main` and only after the four CI jobs pass (GitHub Environment `production`, one deploy at a time, never cancelled midway). It builds on the runner (`composer install --no-dev`, `npm run build`), uploads an immutable release over SSH with rsync, links the shared `.env` and `storage`, runs `migrate --force` and `optimize`, switches the `current` symlink atomically, then health-checks `/up`. If the check fails, it rolls back to the previous release. The last 5 releases are kept. Server layout, one-time setup, required secrets and manual rollback: [`docs/deployment.md`](docs/deployment.md). Production URL: <https://recettia.online/>.
 
 ---
 
@@ -644,40 +642,46 @@ Besides the starter kit's own tests (authentication, email verification, profile
 
 ```text
 README.md
+AGENTS.md                 # rules read by each member's agent
 compose.yaml              # optional local PostgreSQL 16
 .github/
-├── workflows/tests.yml   # CI: Pint, Larastan, Vite+ check, vue-tsc, build, Pest
+├── workflows/tests.yml   # CI (Pint, Larastan, Vite+ check, vue-tsc, build, Pest) and deploy
 └── dependabot.yml
 app/
-├── Actions/Fortify/      # starter kit: user creation
-├── Ai/Agents/            # laravel/ai agents: RecipeAnalysisAgent (prompt + strict schema)
-├── Console/Commands/     # recipe:try, one real model call to check the setup
-├── Enums/                # Allergen (closed list of 14), AiCallOutcome
-├── Http/                 # settings controllers (starter kit), DashboardController, RecipeAnalysisController, Form Requests
-├── Models/               # User, AiCallLog; (planned) Dish, DishAllergen, Ingredient, RecipeItem, MenuSection, WeeklyMenu
+├── Actions/              # save a draft, update a dish, save invoice prices, delete an account; Fortify/
+├── Ai/Agents/            # laravel/ai agents: recipe analysis and invoice extraction (prompt + strict schema)
+├── Concerns/             # shared validation rules (starter kit)
+├── Console/Commands/     # recipe:try, user:make-admin, user:set-quota, user:set-tier
+├── Enums/                # Allergen (closed list of 14), Tier, DishStatus, AiCallOutcome…
+├── Http/                 # controllers (Admin/, Settings/), middleware, Form Requests
+├── Models/               # User, Dish, DishAllergen, Ingredient, RecipeItem, WeeklyMenu, MenuSection, AiCallLog, AppSetting
+├── Policies/             # DishPolicy, WeeklyMenuPolicy: each user only their own data
 ├── Providers/
-├── Policies/             # (planned) owner scoping
-└── Services/RecipeAnalysis/  # analyzer, validator of the model answer
+└── Services/             # RecipeAnalysis/, InvoiceAnalysis/, FoodCost/, Menu/ (QR code), Pricing/, AiProvider/ (simulated), AiUsage/ (quota, spend, dashboard)
 config/                   # ai.php: OpenRouter provider and default model
 database/
-├── migrations/           # starter kit tables + ai_call_logs
+├── migrations/
 ├── factories/
-└── seeders/              # (planned) demo data
+└── seeders/              # DemoKitchenSeeder, AiUsageDemoSeeder
+lang/                     # French translations
 resources/
 ├── css/
-├── views/app.blade.php
+├── views/                # app.blade.php, public menu (menus/), error pages
 └── js/
-    ├── pages/            # Welcome, Dashboard, auth/*, settings/* (starter kit), recipes/Analyze
+    ├── pages/            # Welcome, Pricing, Legal, Dashboard, recipes/, invoices/, prices/, menus/, admin/, auth/, settings/
     ├── layouts/
-    ├── components/       # starter kit components, ui/ = shadcn-vue
+    ├── components/       # ui/ = shadcn-vue
     ├── composables/
     ├── lib/
     └── types/
-routes/                   # web.php, settings.php, console.php
-tests/                    # Pest: starter kit tests, recipe analysis (fake model), validator
+routes/                   # web.php, legal.php, admin.php, settings.php, console.php
+tests/                    # Pest: Feature/ and Unit/, no real model call
 docs/
 ├── decisions/            # group decisions (D-001…), accepted by merging their PR
+├── deployment.md         # server layout, secrets, rollback
+├── fiche-legale.md       # legal checklist
 └── <first name>/         # each member's status, tickets and daily log
+consignes/                # instructions given to sub-agents
 ```
 
 ---
@@ -686,15 +690,15 @@ docs/
 
 | Week | Scope | Status |
 |---|---|---|
-| S1 (3 Nov) | Course kickoff, idea and team | ✅ |
-| S2 (10 Nov) | README ✅, scope ✅, Laravel skeleton and CI (written and passing locally, first CI run on GitHub pending), continuous deployment to Hetzner (workflow written, first real deploy pending) | 🔜 in progress |
-| S3 (17 Nov) | Laravel skeleton ✅, CI ✅, auth and roles, schema and seeders | ⬜ |
-| S4 (24 Nov) | **Review 1**: O1 end to end with fake provider, then OpenRouter. Done: real OpenRouter call, validation, call log with billed cost. Not done: price list, food cost, saving dishes | 🔜 in progress |
-| S5 (1 Dec) | Cost log ✅, admin dashboard ✅, quotas, O5 scenarios | 🔜 in progress |
-| S6 (8 Dec) | QR menu, weekly menus, landing page, tiers | ⬜ |
-| S7 (15 Dec) | **Review 2**: legal pages, account deletion, mobile polish, deploy | ⬜ |
-| 3 Jan 2027, 23:59 | Submission | ⬜ |
-| 5 Jan 2027 | Oral presentation | ⬜ |
+| S1 (3 Nov) | Course kickoff, idea and team | Done |
+| S2 (10 Nov) | README, scope, Laravel skeleton and CI, continuous deployment to Hetzner | Done |
+| S3 (17 Nov) | Auth and roles, schema and seeders | Done |
+| S4 (24 Nov) | **Review 1**: O1 end to end with fake provider, then OpenRouter | Done |
+| S5 (1 Dec) | Cost log, admin dashboard, quotas, O5 scenarios | Done |
+| S6 (8 Dec) | QR menu, weekly menus, landing page, tiers | Done |
+| S7 (15 Dec) | **Review 2**: legal pages, account deletion, mobile polish, deploy | Done |
+| 3 Jan 2027, 23:59 | Submission | To do |
+| 5 Jan 2027 | Oral presentation | To do |
 
 ---
 

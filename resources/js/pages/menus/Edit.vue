@@ -186,7 +186,7 @@ const dishesNotIn = (section: Section): DishOption[] =>
             <div class="flex flex-wrap items-start gap-4">
                 <!-- eslint-disable-next-line vue/no-v-html -->
                 <div
-                    class="w-48 rounded-md border bg-white p-2"
+                    class="w-48 rounded-md border bg-white p-2 [&_svg]:h-auto [&_svg]:w-full"
                     role="img"
                     :aria-label="`QR code du menu ${menu.name}`"
                     v-html="qrSvg"
